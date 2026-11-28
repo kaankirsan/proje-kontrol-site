@@ -1617,7 +1617,7 @@ body.pencere-kip main { padding: 16px; }
     // Yeni kabuk etkinleşince sayfa güvenli olunca kendiliğinden yenilenir (arayüzün otomatik yenilemesi: yazılan metin, açık
     // pencere, kaydedilmemiş değişiklik beklenir; adres korunur). Sayfa zaten yeni kabuksa (ağdan yüklendi) yenilenmez; ilk
     // kurulumda da. Yeni servis çalışanı kendi sürümünü söyler (sw.js "kabuk-surumu"); yanıt gelmezse yeni sayılır.
-    const KABUK = 'mwqir5sp';
+    const KABUK = 'mx0jupsg';
     const vardi = !!navigator.serviceWorker.controller;
     const yeniKabuk = (v) => {
       if (!v || v === KABUK) return;
@@ -2245,8 +2245,6 @@ body.pencere-kip main { padding: 16px; }
 
   // --- Tüm alt projeler (kimlikle) ---
   const mutlak = (s) => (typeof s === 'string' ? s.replace(/\b([Bb]u|[Dd]iğer) PC(?![\wçğıöşü])/g, (m, a) => KAYNAK_AD[(a[0].toUpperCase() + a.slice(1)) + ' PC']) : s);
-  for (const d of G.dikkat || []) d.baslik = mutlak(d.baslik);
-  for (const m of [...K.medya, ...K.haric, ...K.incelenecek, ...K.kasa]) for (const a of ['ad', 'yol', 'not', 'neden', 'adet']) if (m[a]) m[a] = mutlak(m[a]);
   // Kullanıcı yerleşimi (eklenen sekmeler, taşınan projeler; lib/yerlesim.mjs): bilgisayarda sunucu uygulayıp gönderir, telefonda
   // burada uygulanır. İşlevin kaynağını sunucu / telefon derlemesi gömer (tek kaynak); gömülmemişse (önizleme) katalog olduğu gibi.
   const yerlesimUygula = function yerlesimUygula(katalog, yerel) {
@@ -2347,13 +2345,22 @@ body.pencere-kip main { padding: 16px; }
     meta,
   };
 };
-  if (yerlesimUygula && !K.yerlesim?.uygulandi) Object.assign(K, yerlesimUygula(K, yerel));
   const yerlesimImza = (y) => JSON.stringify([(y?.['$yerlesim']?.kategoriler || []).map((s) => [s.id, s.ad, s.aciklama || '', !!s.is, !!s.silindi]), Object.entries(y || {}).filter(([, v]) => v && v.yer).map(([id, v]) => [id, v.yer.kategori, v.yer.ana]).sort()]);
   const yerlesimIlk = yerlesimImza(yerel);
   const TUM = [], TUM_ID = new Map();
   // İş kategorileri (makine kartı, uzaktan erişim): DoKa Mühendislik'teki işler ve DoKa dışındaki yeni işler (lib/ortak.mjs IS_KATEGORILERI)
-  const IS_KAT = new Set(['DoKa Mühendislik', 'İş', 'Bitmap Entegrasyon', ...K.kategoriler.filter((k) => k.is).map((k) => k.ad)]);
+  const IS_KAT = new Set(['DoKa Mühendislik', 'İş', 'Bitmap Entegrasyon']);
   const slug = (s) => aranir(s).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'x';
+  /** Katalog (K) → ekran için hazırlık: cihaz adları, kullanıcı yerleşimi, kimlikler, TUM / TUM_ID dizini. Sayfa açılırken ve
+   *  katalog değişince (katalogYerindeYenile: sayfa yenilenmeden yeni katalog) çalışır; TUM / TUM_ID / IS_KAT aynı nesneler kalır. */
+  function katalogHazirla() {
+  for (const a of ['kategoriler', 'kasa', 'medya', 'haric', 'incelenecek']) if (!Array.isArray(K[a])) K[a] = [];
+  K.ozet = K.ozet || {};
+  for (const d of G.dikkat || []) d.baslik = mutlak(d.baslik);
+  for (const m of [...K.medya, ...K.haric, ...K.incelenecek, ...K.kasa]) for (const a of ['ad', 'yol', 'not', 'neden', 'adet']) if (m[a]) m[a] = mutlak(m[a]);
+  if (yerlesimUygula && !K.yerlesim?.uygulandi) Object.assign(K, yerlesimUygula(K, yerel));
+  TUM.length = 0; TUM_ID.clear();
+  for (const k of K.kategoriler) if (k.is) IS_KAT.add(k.ad);
   for (const kat of K.kategoriler) {
     kat.slug = slug(kat.ad);
     for (const a of kat.anaProjeler) {
@@ -2371,6 +2378,8 @@ body.pencere-kip main { padding: 16px; }
       }
     }
   }
+  }
+  katalogHazirla();
   // Sürümler: ayıklanmış projede sunucunun eklediği x.surumZinciri (kayıt deposu surumler/<id>.json), yoksa katalogdaki
   // klasör adlarından çıkarılmış x.surumler
   const ZN_TUR = { PLC: 'PLC', HMI: 'HMI', proje: 'Proje', is: 'İş' };
@@ -3217,6 +3226,29 @@ body.pencere-kip main { padding: 16px; }
       cizBekliyor = false; const y = scrollY; ciz(); scrollTo(0, y);
     };
     document.addEventListener('focusout', () => setTimeout(() => { if (cizBekliyor) yerindeCiz(); }, 300));
+    // Katalog değişti (yeni proje, kaynak, açıklama): sayfa yenilenmeden yeni katalog /api/katalog'dan alınır ve yerinde uygulanır.
+    // Eskiden sayfa yenilenirdi; Terminal sekmesinde çalışan oturum varken yenileme bekletildiği için yeni proje görünmüyordu
+    // (Kaan 28.11.2026: "katalogda göremedim" → "kalıcı çöz"). K ve G aynı nesneler kalır, içerikleri değişir; görünüm yerinde
+    // çizilir (Terminal sekmesinde çizilmez: xterm ekranı bozulmasın; sekmeden çıkınca yeni katalogla çizilir). Olmazsa eski yol.
+    let katalogSuren = null, katalogTekrar = false;
+    async function katalogYerindeYenile() {
+      if (katalogSuren) { katalogTekrar = true; return katalogSuren; }
+      katalogSuren = (async () => {
+        const j = await api('/api/katalog');
+        const yeni = j?.katalog;
+        if (!yeni || !Array.isArray(yeni.kategoriler)) throw new Error('katalog alınamadı');
+        const genel = yeni.genel || {}; delete yeni.genel;
+        for (const a of Object.keys(K)) if (a !== 'genel') delete K[a];
+        for (const a of Object.keys(G)) delete G[a];
+        Object.assign(G, genel); Object.assign(K, yeni); K.genel = G;
+        katalogHazirla();
+        for (const x of TUM) saglikTazele(x);
+        for (const k of Object.keys(onbellek)) delete onbellek[k];
+        if (rota?.ad !== 'terminal') yerindeCiz();
+      })();
+      try { await katalogSuren; } finally { katalogSuren = null; }
+      if (katalogTekrar) { katalogTekrar = false; return katalogYerindeYenile(); }
+    }
     async function yerelYenile() {
       if (kaydediliyor || kaydetZ && Object.keys(yerelYama(yerel, yerelIlk)).length) return; // önce bu sayfanın kaydı biter
       const j = await api('/api/yerel').catch(() => null);
@@ -3284,7 +3316,8 @@ body.pencere-kip main { padding: 16px; }
       if (alanlar.includes('gorevler')) GOREV.tazele?.(); // Faz 4.4 · Görevler: yalnızca açık Görevler sekmesi, yerinde
       if (alanlar.includes('hafiza')) for (const k of Object.keys(hafizaOnbellek)) delete hafizaOnbellek[k]; // === Faz 5 · Beyin === denetimden sonra
       if (alanlar.includes('bilgi')) { bilgiOnbellek = null; if (/^#(bilgi|proje)/.test(location.hash)) yerindeCiz(); } // === Faz 5 · Beyin ===
-      if (alanlar.includes('katalog')) yenilemeIste('katalog:' + Date.now(), 'katalog'); // güvenli olunca kendiliğinden yenilenir
+      // Katalog: sayfa yenilenmeden yerinde (katalogYerindeYenile); alınamazsa eski yol: güvenli olunca kendiliğinden yenilenir
+      if (alanlar.includes('katalog')) katalogYerindeYenile().catch((e) => { console.error('katalog yerinde yenilenemedi:', e); yenilemeIste('katalog:' + Date.now(), 'katalog'); });
       if (alanlar.includes('surum')) api('/api/ping').then(surumBak).catch(() => {});
       if (alanlar.includes('guncelleme')) surumSatiriTazele(); // otomatik güncelleme durumu (bekliyor, güncelleniyor, başarısız)
       if (alanlar.includes('terminal')) trmListeTazele(); // === Faz 3 · Terminal === sekme listesi ve durumlar (başka pencereden açılan da)
@@ -4391,7 +4424,8 @@ body.pencere-kip main { padding: 16px; }
   // === Faz 4 · Kotalar === Codex (ChatGPT) ve ElevenLabs kredisi — lib/kotalar.mjs, lib/elevenlabs.mjs, /api/kotalar.
   // Bilinmeyen değer "bilinmiyor" yazar (boş ya da %100 değil); kurulu olmayan Codex yer kaplamaz. ElevenLabs: kalan kredi
   // (sayı ve yüzde), sıfırlanma ve tempo; okunamazsa nedeni (kasa kilitli, izin yok…) ve varsa son ölçüm.
-  // 21.11.2026 Kaan: Antigravity (agy / Gemini) göstergesi kaldırıldı, yerine ElevenLabs.
+  // 21.11.2026 Kaan: ElevenLabs eklendi. 27.11.2026 Kaan: Antigravity (agy / Gemini) kalanı da görünmeye devam etmeli → ikisi birlikte.
+  // agy girişsizse hiç görünmez; girişli ama ölçüm yoksa tek soluk satır (kota agy'nin içinde: /usage).
   const krediTR = (n) => Number(n).toLocaleString('tr-TR');
   const kotaGetir = (mod = 0) => izGetir('kotalar', '/api/kotalar', mod);
   function kotaBilinmiyorSatir(l) {
@@ -4405,8 +4439,8 @@ body.pencere-kip main { padding: 16px; }
     async function ciz_(mod) {
       const r = await kotaGetir(mod);
       if (!kutu.isConnected && mod) return;
-      if (r.durum !== 'tamam') { kutu.hidden = false; kutu.replaceChildren(el('div', { class: 'kota-baslik' }, el('b', { text: 'Codex ve ElevenLabs' })), izOkunamadi(r)); return; }
-      const { codex, elevenlabs: ev } = r.v; kotaHapGuncelle(r.v);
+      if (r.durum !== 'tamam') { kutu.hidden = false; kutu.replaceChildren(el('div', { class: 'kota-baslik' }, el('b', { text: 'Codex, Antigravity ve ElevenLabs' })), izOkunamadi(r)); return; }
+      const { codex, agy, elevenlabs: ev } = r.v; kotaHapGuncelle(r.v);
       const parcalar = [];
       if (codex && codex.durum !== 'kurulu-degil') {
         parcalar.push(el('div', { class: 'kota-baslik' }, el('b', { text: 'Codex' }), el('span', { text: [codex.plan, codex.zaman ? 'ölçüm ' + otZaman(codex.zaman) : null, codex.kaynakAd].filter(Boolean).join(' · ') })));
@@ -4414,6 +4448,12 @@ body.pencere-kip main { padding: 16px; }
         if (codex.durum !== 'tamam' && codex.mesaj) parcalar.push(el('p', { class: 'kota-not', text: codex.mesaj + (codex.kaynak === 'oturum' ? ' Codex\'te bir istem çalışınca güncellenir.' : '') }));
         if (codex.canliHata) parcalar.push(el('p', { class: 'kota-not', text: `Hesaptan canlı okunamadı (${codex.canliHata}); yerel kayıt gösteriliyor.` }));
       }
+      if (agy?.pencereler?.length) {
+        // agy /usage (sunucu en çok 10 dakikada bir sorar): grup başına haftalık kalan, sıfırlanma ve tempo
+        parcalar.push(el('div', { class: 'kota-baslik' }, el('b', { text: 'Antigravity (agy)' }), el('span', { text: [agy.zaman ? 'ölçüm ' + otZaman(agy.zaman) : null, agy.kaynakAd].filter(Boolean).join(' · ') })));
+        parcalar.push(...agy.pencereler.map((l) => { const s = l.kalan == null ? kotaBilinmiyorSatir(l) : limitSatir(l); if (l.modeller) s.title = l.modeller; return s; }));
+        if (agy.mesaj) parcalar.push(el('p', { class: 'kota-not', text: agy.mesaj }));
+      } else if (agy && ['girisli', 'giris-bilinmiyor', 'bilinmiyor'].includes(agy.durum)) parcalar.push(el('p', { class: 'kota-not' }, el('b', { text: 'Antigravity (agy) · ' }), agy.mesaj));
       if (ev) {
         // ElevenLabs (sunucu en çok 10 dakikada bir sorar): kalan kredi, sıfırlanma, tempo; aşım varsa tutarı
         parcalar.push(el('div', { class: 'kota-baslik' }, el('b', { text: 'ElevenLabs' }), el('span', { text: [ev.plan, ev.zaman ? 'ölçüm ' + otZaman(ev.zaman) : null].filter(Boolean).join(' · ') })));
@@ -4429,6 +4469,7 @@ body.pencere-kip main { padding: 16px; }
   }
   /** Üst çubukta Claude hapının yanında Codex hapı: geçerli pencerelerin en azı; biri bilinmiyorsa "?" (boş değil). Codex kurulu değilse görünmez. */
   function kotaHapGuncelle(v) {
+    agyHapGuncelle(v?.agy);
     elevenHapGuncelle(v?.elevenlabs);
     const h = $('#kotaHap'); if (!h) return;
     const c = v?.codex;
@@ -4439,6 +4480,17 @@ body.pencere-kip main { padding: 16px; }
     h.replaceChildren(el('span', { class: 'nokta ' + (bilinmiyor ? 'gri' : SEVIYE_NOKTA[enKotu(c.pencereler)]) }), el('span', {}, 'Codex ', el('b', { text: bilinmiyor ? '?' : `%${Math.round(bag.kalan)}` }),
       el('span', { class: 'uzun', text: bilinmiyor ? ' · bilinmiyor' : ` · ${bag.ad}${bag.sifirlanma ? ' · ' + sureKisa((Date.parse(bag.sifirlanma) - Date.now()) / 1000) : ''}` })));
     h.title = bilinmiyor ? (c.mesaj || 'Codex kalan kotası bilinmiyor') : `Codex kalan: ${c.pencereler.map((l) => `${l.ad} %${Math.round(l.kalan)}`).join(' · ')}`;
+  }
+  /** agy hapı: ölçülen grupların en azı ("agy %97 · Gemini · haftalık"); ölçüm yoksa görünmez */
+  function agyHapGuncelle(a) {
+    const h = $('#agyHap'); if (!h) return;
+    const l = (a?.pencereler || []).filter((x) => x.kalan != null);
+    if (!l.length) { h.hidden = true; return; }
+    const bag = l.reduce((x, y) => (y.kalan < x.kalan ? y : x));
+    h.hidden = false;
+    h.replaceChildren(el('span', { class: 'nokta ' + SEVIYE_NOKTA[enKotu(l)] }), el('span', {}, 'agy ', el('b', { text: `%${Math.round(bag.kalan)}` }),
+      el('span', { class: 'uzun', text: ` · ${bag.ad.split(' · ')[0]}${bag.sifirlanma ? ' · ' + sureKisa((Date.parse(bag.sifirlanma) - Date.now()) / 1000) : ''}` })));
+    h.title = `Antigravity (agy) kalan: ${l.map((x) => `${x.ad} %${Math.round(x.kalan)}`).join(' · ')}`;
   }
   /** ElevenLabs hapı: kalan kredi ("ElevenLabs %92 · 9.244 kredi"); hiç ölçüm yoksa görünmez, ölçüm eskiyse "?" */
   function elevenHapGuncelle(e) {
@@ -4456,7 +4508,9 @@ body.pencere-kip main { padding: 16px; }
   function kotaHapKur(yanina) {
     const kh = el('button', { class: 'hap limit-hap', id: 'kotaHap', type: 'button', hidden: true, onclick: () => karttaGoster('claudeKart') });
     yanina.after(kh);
-    kh.after(el('button', { class: 'hap limit-hap', id: 'elevenHap', type: 'button', hidden: true, onclick: () => karttaGoster('claudeKart') }));
+    const ah = el('button', { class: 'hap limit-hap', id: 'agyHap', type: 'button', hidden: true, onclick: () => karttaGoster('claudeKart') });
+    kh.after(ah);
+    ah.after(el('button', { class: 'hap limit-hap', id: 'elevenHap', type: 'button', hidden: true, onclick: () => karttaGoster('claudeKart') }));
     const yokla = (mod) => kotaGetir(mod).then((r) => { if (r.durum === 'tamam') kotaHapGuncelle(r.v); }).catch(() => {});
     setTimeout(() => yokla(0), 600);
     setInterval(() => { if (document.visibilityState === 'visible') yokla(1); }, 60_000);
