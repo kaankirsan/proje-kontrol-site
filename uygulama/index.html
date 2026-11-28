@@ -1617,7 +1617,7 @@ body.pencere-kip main { padding: 16px; }
     // Yeni kabuk etkinleşince sayfa güvenli olunca kendiliğinden yenilenir (arayüzün otomatik yenilemesi: yazılan metin, açık
     // pencere, kaydedilmemiş değişiklik beklenir; adres korunur). Sayfa zaten yeni kabuksa (ağdan yüklendi) yenilenmez; ilk
     // kurulumda da. Yeni servis çalışanı kendi sürümünü söyler (sw.js "kabuk-surumu"); yanıt gelmezse yeni sayılır.
-    const KABUK = 'mx0jupsg';
+    const KABUK = 'mx0kjr66';
     const vardi = !!navigator.serviceWorker.controller;
     const yeniKabuk = (v) => {
       if (!v || v === KABUK) return;
@@ -1726,7 +1726,7 @@ body.pencere-kip main { padding: 16px; }
   const yuzde = (a, b) => (b ? Math.round((a / b) * 100) : 0);
   const tarihTR = (s) => new Date(s).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' });
   const zamanTR = (s) => new Date(s).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' });
-  const VERI_ZAMANI = new Date(G.zaman || K.olusturma || Date.now());
+  let VERI_ZAMANI = new Date(G.zaman || K.olusturma || Date.now()); // katalog yerinde yenilenince yeniden atanır
   const goreli = (s, taban = VERI_ZAMANI) => { const g = Math.round((taban - new Date(s)) / 86400000); return isNaN(g) ? '' : g <= 0 ? 'bugün' : g === 1 ? 'dün' : g < 30 ? g + ' gün önce' : g < 365 ? Math.round(g / 30) + ' ay önce' : Math.round(g / 365) + ' yıl önce'; };
   const BUGUN = new Date(); BUGUN.setHours(0, 0, 0, 0);
   /** Kalan gün (YYYY-AA-GG, GG.AA.YYYY ya da ISO); okunamazsa null */
@@ -2346,7 +2346,7 @@ body.pencere-kip main { padding: 16px; }
   };
 };
   const yerlesimImza = (y) => JSON.stringify([(y?.['$yerlesim']?.kategoriler || []).map((s) => [s.id, s.ad, s.aciklama || '', !!s.is, !!s.silindi]), Object.entries(y || {}).filter(([, v]) => v && v.yer).map(([id, v]) => [id, v.yer.kategori, v.yer.ana]).sort()]);
-  const yerlesimIlk = yerlesimImza(yerel);
+  let yerlesimIlk = yerlesimImza(yerel); // katalog yerinde yenilenince (yerleşim yeniden uygulandı) güncellenir
   const TUM = [], TUM_ID = new Map();
   // İş kategorileri (makine kartı, uzaktan erişim): DoKa Mühendislik'teki işler ve DoKa dışındaki yeni işler (lib/ortak.mjs IS_KATEGORILERI)
   const IS_KAT = new Set(['DoKa Mühendislik', 'İş', 'Bitmap Entegrasyon']);
@@ -2360,6 +2360,7 @@ body.pencere-kip main { padding: 16px; }
   for (const m of [...K.medya, ...K.haric, ...K.incelenecek, ...K.kasa]) for (const a of ['ad', 'yol', 'not', 'neden', 'adet']) if (m[a]) m[a] = mutlak(m[a]);
   if (yerlesimUygula && !K.yerlesim?.uygulandi) Object.assign(K, yerlesimUygula(K, yerel));
   TUM.length = 0; TUM_ID.clear();
+  IS_KAT.clear(); for (const a of ['DoKa Mühendislik', 'İş', 'Bitmap Entegrasyon']) IS_KAT.add(a); // iş olmaktan çıkan sekme kalmasın
   for (const k of K.kategoriler) if (k.is) IS_KAT.add(k.ad);
   for (const kat of K.kategoriler) {
     kat.slug = slug(kat.ad);
@@ -2788,7 +2789,7 @@ body.pencere-kip main { padding: 16px; }
   }
 
   // --- Gün sonu ---
-  const gunSonuListe = G.gunSonu || [];
+  let gunSonuListe = G.gunSonu || []; // katalog yerinde yenilenince yeniden atanır
   const gunBekleyen = () => (BU ? TUM.filter((x) => ['ileride', 'cakisma', 'bagsiz'].includes(cd(x, BU).durum)) : []);
   async function gunSonu() {
     if (!MASA) { bildir(gunSonuListe.length ? `Gün sonu bilgisayardaki uygulamada yapılır: ${gunSonuListe.length} proje gönderilmeyi bekliyor (${gunSonuListe.slice(0, 3).join(', ')}${gunSonuListe.length > 3 ? '…' : ''}). Bu sayfadan hiçbir şey gönderilmedi.` : 'Gönderilecek proje yok.', 6000); return; }
@@ -2852,7 +2853,7 @@ body.pencere-kip main { padding: 16px; }
   {
     const nav = $('#nav');
     const menuOge = (r) => {
-      const rozet = r.id === 'pano' && bekleyenSay ? el('span', { class: 'pil', title: `${bekleyenSay} proje işlem bekliyor`, text: String(bekleyenSay) }) : r.sayi != null ? el('small', { text: String(r.sayi) }) : null;
+      const rozet = r.id === 'pano' && bekleyenSay ? el('span', { class: 'pil', title: `${bekleyenSay} proje işlem bekliyor`, text: String(bekleyenSay) }) : r.sayi != null ? el('small', { 'data-sayi': r.id, text: String(r.sayi) }) : null;
       return el('a', { href: '#' + r.id, 'data-rota': r.id }, svg(r.ikon), el('span', { text: r.ad }), rozet);
     };
     for (const id of ANA_MENU) nav.append(menuOge(ROTA_ID[id]));
@@ -2875,7 +2876,7 @@ body.pencere-kip main { padding: 16px; }
     if (MASA) ya.append(surumSatiri());
     $('#altbaslik').textContent = PK ? (MOBIL ? 'Telefon' : 'Bu cihaz: ' + cAd('Bu PC')) : 'Taslak önizleme';
     const hap = $('#durumHap');
-    hap.append(el('span', { class: 'nokta' + (PK ? ' canli' : ' gri') }), el('span', { text: PK ? `${MOBIL ? 'Telefon' : cAd('Bu PC')} · veriler ${VERI_ZAMANI.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}` : `Taslak · ${zamanTR(VERI_ZAMANI)} itibarıyla` }));
+    hap.append(el('span', { class: 'nokta' + (PK ? ' canli' : ' gri') }), el('span', { id: 'veriZamani', text: PK ? `${MOBIL ? 'Telefon' : cAd('Bu PC')} · veriler ${VERI_ZAMANI.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}` : `Taslak · ${zamanTR(VERI_ZAMANI)} itibarıyla` }));
     if (PK && !MOBIL) hap.title = `Projeler klasörü: ${PK.projelerKlasoru || ''}${PK.digerCihaz ? ` · ${cAd('Diğer PC')} son görülme ${zamanTR(PK.digerCihaz.zaman)}` : ''}`;
     // Claude limit hapı (eski masaüstü widget'ının yerine): her sayfada görünür, tıklayınca Pano'daki karta gider
     if (MASA) {
@@ -3241,13 +3242,29 @@ body.pencere-kip main { padding: 16px; }
         for (const a of Object.keys(K)) if (a !== 'genel') delete K[a];
         for (const a of Object.keys(G)) delete G[a];
         Object.assign(G, genel); Object.assign(K, yeni); K.genel = G;
+        // Cihaz adları (diğer bilgisayar ilk kez eşleşti / adı değişti): mutlak() ve cAd() yeni adları kullansın
+        if (j.kaynakAd) Object.assign(KAYNAK_AD, j.kaynakAd);
+        if (j.adlar && !MOBIL) { if (j.adlar['Bu PC']) ADLAR['Bu PC'] = j.adlar['Bu PC']; if (j.adlar['Diğer PC']) ADLAR['Diğer PC'] = j.adlar['Diğer PC']; }
         katalogHazirla();
+        yerlesimIlk = yerlesimImza(yerel); // yerleşim yeni katalogla uygulandı: ayrıca sayfa yenilemesi istenmesin
+        VERI_ZAMANI = new Date(G.zaman || K.olusturma || Date.now());
+        gunSonuListe = G.gunSonu || [];
+        // Sayfa açılırken bir kez kurulan menü: sayılar (Projeler, Medya, İncelenecek), "Diğer" toplamı ve veri saati
+        if (ROTA_ID.projeler) ROTA_ID.projeler.sayi = TUM.length;
+        if (ROTA_ID.medya) ROTA_ID.medya.sayi = K.medya.length;
+        if (ROTA_ID.incele) ROTA_ID.incele.sayi = K.incelenecek.length;
+        for (const n of document.querySelectorAll('[data-sayi]')) { const r = ROTA_ID[n.dataset.sayi]; if (r?.sayi != null) n.textContent = String(r.sayi); }
+        const dSay = DIGER.reduce((t, r) => t + (r.sayi || 0), 0);
+        for (const n of document.querySelectorAll('#digerGrup > summary .pil, #altNav [data-rota="daha"] .pil')) n.textContent = String(dSay);
+        const vz = document.getElementById('veriZamani');
+        if (vz && PK) vz.textContent = `${MOBIL ? 'Telefon' : cAd('Bu PC')} · veriler ${VERI_ZAMANI.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}`;
         for (const x of TUM) saglikTazele(x);
         for (const k of Object.keys(onbellek)) delete onbellek[k];
         if (rota?.ad !== 'terminal') yerindeCiz();
       })();
-      try { await katalogSuren; } finally { katalogSuren = null; }
-      if (katalogTekrar) { katalogTekrar = false; return katalogYerindeYenile(); }
+      let tekrar = false;
+      try { await katalogSuren; } finally { katalogSuren = null; tekrar = katalogTekrar; katalogTekrar = false; }
+      if (tekrar) return katalogYerindeYenile(); // beklerken yeni değişiklik geldi
     }
     async function yerelYenile() {
       if (kaydediliyor || kaydetZ && Object.keys(yerelYama(yerel, yerelIlk)).length) return; // önce bu sayfanın kaydı biter
