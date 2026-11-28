@@ -1617,7 +1617,7 @@ body.pencere-kip main { padding: 16px; }
     // Yeni kabuk etkinleşince sayfa güvenli olunca kendiliğinden yenilenir (arayüzün otomatik yenilemesi: yazılan metin, açık
     // pencere, kaydedilmemiş değişiklik beklenir; adres korunur). Sayfa zaten yeni kabuksa (ağdan yüklendi) yenilenmez; ilk
     // kurulumda da. Yeni servis çalışanı kendi sürümünü söyler (sw.js "kabuk-surumu"); yanıt gelmezse yeni sayılır.
-    const KABUK = 'mx0kjr66';
+    const KABUK = 'mx0l5o0w';
     const vardi = !!navigator.serviceWorker.controller;
     const yeniKabuk = (v) => {
       if (!v || v === KABUK) return;
@@ -4419,11 +4419,36 @@ body.pencere-kip main { padding: 16px; }
   }
   const yenileDugme = (fn) => { const b = el('button', { class: 'btn ikon-btn kucuk', type: 'button', 'aria-label': 'Şimdi yenile', title: 'Şimdi yenile', onclick: async () => { b.classList.add('donuyor'); try { await fn(); } finally { b.classList.remove('donuyor'); } } }, svg(IK.yenile)); return b; };
   const izOkunamadi = (r) => solukP(r.durum === 'yok' ? 'Sunucu eski sürüm: uygulamayı kapatıp "pk arayuz" ile yeniden açın.' : 'Okunamadı: ' + (r.hata || ''));
+  // Kaan'ın genel kuralı (28.11.2026): Claude her istekte önce seçenekli sorular sorsun mu, kaç soru. Ayar kayıt deposunda
+  // (projeler.json "$ayar".sorKurali; iki bilgisayar ve telefon aynı); bilgisayarlar ~/.claude/CLAUDE.md ve her mesajdaki hatırlatmayı
+  // buna göre kurar (lib/sor-kanca.mjs). Komut satırı: pk kural sor [ac|kapat] [--sayi …]
+  const SOR_SAYI = { 'ise-gore': 'İşe göre (en çok 10)', az: 'Az (1–3)', orta: 'Orta (4–6)', cok: "Çok (10'a yakın)" };
+  const sorAyar = () => { const a = yerel['$ayar']?.sorKurali; return { acik: a?.acik !== false, sayi: SOR_SAYI[a?.sayi] ? a.sayi : 'ise-gore' }; };
+  function sorKuraliBolumu() {
+    const kutu = el('div', { class: 'kota-diger', id: 'sorKurali' });
+    const ciz_ = () => {
+      const a = sorAyar();
+      const yaz = (yeni) => { yerel['$ayar'] = { ...(yerel['$ayar'] || {}), sorKurali: { ...a, ...yeni } }; kaydet(); setTimeout(ciz_, 0); };
+      const cb = el('input', { type: 'checkbox', checked: a.acik, 'aria-label': 'Seçenekli soru kuralı açık' });
+      cb.addEventListener('change', () => yaz({ acik: cb.checked }));
+      const sec = el('select', { 'aria-label': 'Soru sayısı', disabled: !a.acik }, ...Object.entries(SOR_SAYI).map(([k, ad]) => el('option', { value: k, selected: k === a.sayi }, ad)));
+      sec.addEventListener('change', () => yaz({ sayi: sec.value }));
+      kutu.replaceChildren(
+        el('div', { class: 'kota-baslik' }, el('b', { text: 'Seçenekli soru kuralı' }), el('span', { text: a.acik ? 'açık · tüm Claude oturumları' : 'kapalı' })),
+        el('div', { style: 'display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;font-size:.86rem' },
+          el('label', { style: 'display:flex;gap:6px;align-items:center;cursor:pointer' }, cb, el('span', { text: 'Claude her istekte önce seçenekli sorsun' })),
+          el('label', { style: 'display:flex;gap:6px;align-items:center' }, el('span', { class: 'soluk', text: 'Soru sayısı' }), sec)),
+        el('p', { class: 'kota-not', text: 'Tam komutlarda ve "sormadan yap" deyince sormaz. İki bilgisayarda ve telefonda aynı ayar; bilgisayarlar ~/.claude/CLAUDE.md\'yi ve her mesajdaki hatırlatmayı buna göre kurar.' }));
+    };
+    ciz_();
+    return kutu;
+  }
   function claudeKarti(cls) {
     const govde = el('div', { class: 'limitler' }, iskelet()), durumN = el('span', { class: 'kart-durum' });
     const c = kart({ baslik: 'Claude kullanımı', ikon: IK.yz, cls, sag: el('span', { class: 'kart-durum' }, durumN, yenileDugme(() => ciz_(2))) }, govde);
     c.id = 'claudeKart';
     c.append(kotaBolumu()); // === Faz 4 · Kotalar: Codex ve ElevenLabs, Claude limitlerinin altında (ayrı kutu, kendi yenilemesi)
+    if (PK) c.append(sorKuraliBolumu());
     async function ciz_(mod) {
       const r = await limitGetir(mod);
       if (!c.isConnected && mod) return;
