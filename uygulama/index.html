@@ -1290,6 +1290,33 @@ body.pencere-kip .kabuk { grid-template-columns: minmax(0, 1fr); }
 body.pencere-kip :is(.yan, #ust, #altNav, #bant) { display: none !important; }
 body.pencere-kip main { padding: 16px; }
 .soru.denetim { width: min(660px, calc(100vw - 32px)); }
+/* Videolar: kanalların bölüm videoları (izle, onayla, düzeltme notu, ElevenLabs, Instagram planı) */
+.vd-izgara { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.vd-kart { cursor: pointer; }
+.vd-kart:hover { border-color: var(--line2); }
+.vd-kart h4 { margin: 0; font-size: .92rem; overflow-wrap: anywhere; }
+.vd-kart .vd-meta { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; font-size: .76rem; color: var(--muted); }
+.rozet.vd-yeni { background: var(--info-soft); color: var(--ink); }
+.rozet.vd-onaylandi { background: var(--ok-soft); color: var(--ink); }
+.rozet.vd-duzeltme { background: var(--warn-soft); color: var(--ink); }
+.rozet.vd-plan { background: var(--h1); color: var(--ink); }
+.soru.vd-pencere { width: min(980px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow: auto; }
+.vd-ic { display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.vd-oynatici { background: #000; border-radius: 12px; min-height: 200px; display: grid; place-items: center; color: #ccc; overflow: hidden; }
+.vd-oynatici video { width: 100%; max-height: 70vh; display: block; background: #000; }
+.vd-sag { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.vd-tuslar { display: flex; flex-wrap: wrap; gap: 6px; }
+.vd-notlar { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: .84rem; }
+.vd-notlar li { border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; overflow-wrap: anywhere; }
+.vd-notlar small { display: block; color: var(--muted); font-size: .74rem; }
+.vd-notlar .sn { cursor: pointer; text-decoration: underline dotted; }
+.vd-form { display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+.vd-form label { display: flex; flex-direction: column; gap: 4px; font-size: .78rem; color: var(--muted); }
+.vd-form label.yan { flex-direction: row; align-items: center; gap: 8px; color: var(--ink2); }
+.vd-form :is(textarea, input:not([type=checkbox]), select) { font: .9rem var(--sans); color: var(--ink); background: var(--soft); border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; min-width: 0; }
+.vd-form textarea { resize: vertical; min-height: 90px; }
+.vd-form .tuslar { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 760px) { .vd-ic { grid-template-columns: minmax(0, 1fr); } .vd-oynatici video { max-height: 60vh; } }
 .denetim .liste { display: flex; flex-direction: column; gap: 10px; max-height: 56vh; overflow-y: auto; padding-right: 4px; }
 .denetim fieldset { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .denetim legend { font-size: .76rem; color: var(--muted); padding: 0 4px; }
@@ -1591,6 +1618,46 @@ body.pencere-kip main { padding: 16px; }
       if (!r.ok) throw new Error('İstek gönderilemedi (' + r.status + ')');
       return { id };
     };
+    // Videolar: kayıt deposundaki videolar/ ve video-notlar/ (tek ağaç isteği; içerik özetine göre telefonda saklanır), notlar her
+    // biri ayrı dosya olarak yazılır (çakışmaz), önizleme aynı deponun "onizleme" dalından okunur (bilgisayar 540p yükler)
+    window.PK.videolarGetir = async () => {
+      const ONB = 'pk-mobil-video-v1', onb = oku(ONB) || { liste: [], metin: {} };
+      const cikti = (o) => ({ dosyalar: o.liste.filter((x) => Object.prototype.hasOwnProperty.call(o.metin, x.sha)).map((x) => ({ yol: x.yol, metin: o.metin[x.sha] })) });
+      try {
+        if (test) return { dosyalar: [] };
+        const r = await gh('/repos/' + SAHIP + '/proje-kontrol-veri/git/trees/HEAD?recursive=1', { cache: 'no-cache' });
+        if (!r.ok) throw Object.assign(new Error('Videolar okunamadı (' + r.status + ')'), { gecici: r.status >= 500 });
+        const liste = ((await r.json()).tree || []).filter((x) => x.type === 'blob' && /^(videolar|video-notlar)\/.+\.json$/.test(x.path)).map((x) => ({ yol: x.path, sha: x.sha }));
+        const metin = {};
+        for (const x of liste) if (Object.prototype.hasOwnProperty.call(onb.metin, x.sha)) metin[x.sha] = onb.metin[x.sha];
+        const eksik = liste.filter((x) => !Object.prototype.hasOwnProperty.call(metin, x.sha));
+        for (let i = 0; i < eksik.length; i += 6) await Promise.all(eksik.slice(i, i + 6).map(async (x) => { const d = await dosyaOku('proje-kontrol-veri', x.yol); if (d) metin[x.sha] = d.metin; }));
+        const yeni = { liste, metin }; yaz(ONB, yeni);
+        return cikti(yeni);
+      } catch (e) { if (e.yetki || !onb.liste.length) throw e; return { ...cikti(onb), cevrimdisi: true }; }
+    };
+    window.PK.videoNotYaz = async (id, n) => {
+      if (test) throw new Error('Yerel denemede yazılmaz.');
+      const [proje, hedef, fazla] = String(id || '').split('/');
+      const ad = (s) => typeof s === 'string' && s.length > 0 && s.length <= 120 && !/[\\/:*?"<>|]/.test(s) && !s.startsWith('.');
+      if (fazla !== undefined || !ad(proje) || !(ad(hedef) || hedef === '_kanal')) throw new Error('Geçersiz video.');
+      if (!['onay', 'duzeltme', 'not', 'instagram', 'elevenlabs', 'geri-al'].includes(n.tur)) throw new Error('Not türü geçersiz.');
+      if (n.tur === 'elevenlabs' && (hedef !== '_kanal' || n.onay !== true)) throw new Error('ElevenLabs onayı kanal içindir.');
+      const z = new Date(), v = { tur: n.tur, metin: String(n.metin || '').trim().slice(0, 2000), zaman: z.toISOString(), kimden: 'Telefon' };
+      if (n.sn != null && Number.isFinite(Number(n.sn))) v.sn = Math.max(0, Math.round(Number(n.sn) * 10) / 10);
+      if (n.tur === 'instagram') { const i = n.instagram || {}; v.instagram = { hesap: String(i.hesap || '').slice(0, 60), aciklama: String(i.aciklama || '').slice(0, 2200), etiketler: String(i.etiketler || '').slice(0, 600), kapakSn: Number.isFinite(Number(i.kapakSn)) && i.kapakSn !== null ? Number(i.kapakSn) : null, zaman: String(i.zaman || '').slice(0, 40), yzEtiketi: i.yzEtiketi !== false, deneme: i.deneme !== false, iptal: !!i.iptal }; }
+      const nid = z.toISOString().replace(/[-:.TZ]/g, '').slice(0, 14) + '-' + Math.random().toString(16).slice(2, 8).padEnd(6, '0');
+      const yol = ['video-notlar', proje, hedef, nid + '.json'].map(encodeURIComponent).join('/');
+      const r = await gh('/repos/' + SAHIP + '/proje-kontrol-veri/contents/' + yol, { method: 'PUT', body: JSON.stringify({ message: 'Telefon: video notu', content: b64yaz(JSON.stringify(v, null, 2)) }) });
+      if (!r.ok) throw new Error('Not gönderilemedi (' + r.status + ')');
+      const o = oku('pk-mobil-video-v1'); if (o) { const sha = 'yerel-' + nid; o.liste.push({ yol: 'video-notlar/' + proje + '/' + hedef + '/' + nid + '.json', sha }); o.metin[sha] = JSON.stringify(v); yaz('pk-mobil-video-v1', o); }
+      return { ok: true };
+    };
+    window.PK.videoOnizleme = async (yol) => {
+      const r = await gh('/repos/' + SAHIP + '/proje-kontrol-veri/contents/' + String(yol).split('/').map(encodeURIComponent).join('/') + '?ref=onizleme', { headers: { Accept: 'application/vnd.github.raw' } });
+      if (!r.ok) throw new Error(r.status === 404 ? 'önizleme henüz yüklenmedi' : 'önizleme okunamadı (' + r.status + ')');
+      return URL.createObjectURL(new Blob([await r.arrayBuffer()], { type: 'video/mp4' }));
+    };
     document.getElementById('veri').textContent = JSON.stringify(k);
     const b = document.createElement('script'); b.textContent = document.getElementById('anaBetik').textContent; document.body.append(b);
     if (bekleyenKabuk && window.pkYeniSurum) window.pkYeniSurum(bekleyenKabuk); // arayüz yüklenmeden yeni kabuk gelmişti
@@ -1617,7 +1684,7 @@ body.pencere-kip main { padding: 16px; }
     // Yeni kabuk etkinleşince sayfa güvenli olunca kendiliğinden yenilenir (arayüzün otomatik yenilemesi: yazılan metin, açık
     // pencere, kaydedilmemiş değişiklik beklenir; adres korunur). Sayfa zaten yeni kabuksa (ağdan yüklendi) yenilenmez; ilk
     // kurulumda da. Yeni servis çalışanı kendi sürümünü söyler (sw.js "kabuk-surumu"); yanıt gelmezse yeni sayılır.
-    const KABUK = 'mx0l5o0w';
+    const KABUK = 'mx0zzo3m';
     const vardi = !!navigator.serviceWorker.controller;
     const yeniKabuk = (v) => {
       if (!v || v === KABUK) return;
@@ -1715,6 +1782,7 @@ body.pencere-kip main { padding: 16px; }
     zil: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
     terminal: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/>', // === Faz 3 · Terminal ===
     beyin: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.1V16h5v-.1c0-.8.4-1.6 1.1-2.1A6 6 0 0 0 12 3z"/>', // === Faz 5 · Beyin ===
+    video: '<rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 10 5-3v10l-5-3"/>', // Videolar
   };
   const fmtGB = (b) => {
     if (b == null || isNaN(b)) return '—';
@@ -2829,6 +2897,7 @@ body.pencere-kip main { padding: 16px; }
     { id: 'pano', ad: 'Pano', ikon: IK.pano, grup: 'Genel' },
     { id: 'projeler', ad: 'Projeler', ikon: IK.klasor, grup: 'Genel', sayi: TUM.length },
     MASA || MOBIL ? { id: 'oturumlar', ad: 'Oturumlar', ikon: IK.yz, grup: 'Genel' } : null, // Faz 1 · Oturumlar (Faz 2: telefonda da, kayıt deposundan)
+    MASA || MOBIL ? { id: 'videolar', ad: 'Videolar', ikon: IK.video, grup: 'Genel' } : null, // Videolar (lib/videolar.mjs; telefonda önizleme)
     { id: 'cihazlar', ad: 'Cihazlar', ikon: IK.pc, grup: 'Genel' },
     MASA ? { id: 'posta', ad: 'Posta', ikon: IK.posta, grup: 'Genel' } : null,
     MASA ? { id: 'terminal', ad: 'Terminal', ikon: IK.terminal, grup: 'Genel' } : null, // === Faz 3 · Terminal ===
@@ -2845,8 +2914,8 @@ body.pencere-kip main { padding: 16px; }
   ].filter(Boolean);
   const ROTA_ID = Object.fromEntries(ROTALAR.map((r) => [r.id, r]));
   // Görünür menü 4 ana öğe; geri kalanlar katlanır "Diğer" grubunda (telefonda "Diğer" sayfası)
-  const ANA_MENU = MASA ? ['pano', 'projeler', 'dosyalar', 'oturumlar', 'terminal', 'ziyaret', 'kasa', 'medya'] : ['pano', 'projeler', 'kasa', 'medya'];
-  const ALT_SEKME = ['pano', 'projeler', 'kasa', 'medya'];
+  const ANA_MENU = MASA ? ['pano', 'projeler', 'dosyalar', 'oturumlar', 'videolar', 'terminal', 'ziyaret', 'kasa', 'medya'] : MOBIL ? ['pano', 'projeler', 'videolar', 'kasa'] : ['pano', 'projeler', 'kasa', 'medya'];
+  const ALT_SEKME = MOBIL ? ['pano', 'projeler', 'videolar', 'kasa'] : ['pano', 'projeler', 'kasa', 'medya'];
   const DIGER = ROTALAR.filter((r) => !ANA_MENU.includes(r.id));
   const digerSay = DIGER.reduce((t, r) => t + (r.sayi || 0), 0);
   const bekleyenSay = BU ? TUM.filter((x) => BEKLEYEN.includes(cd(x, BU).durum)).length : 0;
@@ -3333,6 +3402,7 @@ body.pencere-kip main { padding: 16px; }
       if (alanlar.includes('gorevler')) GOREV.tazele?.(); // Faz 4.4 · Görevler: yalnızca açık Görevler sekmesi, yerinde
       if (alanlar.includes('hafiza')) for (const k of Object.keys(hafizaOnbellek)) delete hafizaOnbellek[k]; // === Faz 5 · Beyin === denetimden sonra
       if (alanlar.includes('bilgi')) { bilgiOnbellek = null; if (/^#(bilgi|proje)/.test(location.hash)) yerindeCiz(); } // === Faz 5 · Beyin ===
+      if (alanlar.includes('videolar')) VID.tazele?.(); // Videolar: açık sayfa ve video penceresi, yerinde
       // Katalog: sayfa yenilenmeden yerinde (katalogYerindeYenile); alınamazsa eski yol: güvenli olunca kendiliğinden yenilenir
       if (alanlar.includes('katalog')) katalogYerindeYenile().catch((e) => { console.error('katalog yerinde yenilenemedi:', e); yenilemeIste('katalog:' + Date.now(), 'katalog'); });
       if (alanlar.includes('surum')) api('/api/ping').then(surumBak).catch(() => {});
@@ -7053,6 +7123,201 @@ body.pencere-kip main { padding: 16px; }
     d.showModal(); vz.focus();
   }
   // === /Faz 5 · Beyin ===
+
+  // ================= VİDEOLAR =================
+  // Video Motoru kanallarının bölüm videoları. Bilgisayarda sunucudan (/api/videolar: ham kayıt dosyaları, yerel video akışı),
+  // telefonda GitHub'dan (PK.videolarGetir; önizleme kayıt deposunun "onizleme" dalından). Notlar her yerden yazılır (her not ayrı
+  // dosya); videonun bulunduğu bilgisayar düzeltme notunu kanalın Claude oturumuna iş olarak iletir, ElevenLabs onayını uygular.
+  const VD_DURUM = { yeni: 'İncelenecek', duzeltme: 'Düzeltme istendi', onaylandi: 'Onaylandı' };
+  const VD_TUR = { onay: 'Onaylandı', duzeltme: 'Düzeltme', not: 'Not', instagram: 'Instagram planı', elevenlabs: 'ElevenLabs onayı', 'geri-al': 'Karar geri alındı' };
+  const VF = { kanal: '', durum: '' };
+  const sureMetin = (s) => (s == null ? '' : s >= 60 ? `${Math.floor(s / 60)} dk ${Math.round(s % 60)} sn` : `${Math.round(s)} sn`);
+  const snMetin = (s) => String(Math.round(s * 10) / 10).replace('.', ',') + ' sn';
+  /** Ham dosyalar ([{ yol, metin }]) → { kanallar, videolar, hesaplar } — sunucu ve telefon aynı biçimi verir */
+  function videoBirlestir(d) {
+    const kanallar = {}, videolar = {}, notlar = {}, iletilen = {}; let hesaplar = [];
+    for (const { yol, metin } of d || []) {
+      let j; try { j = JSON.parse(metin); } catch (_) { continue; }
+      const s = String(yol).split('/');
+      if (s[0] === 'videolar') {
+        if (s.length === 2 && s[1] === '_hesaplar.json') hesaplar = Array.isArray(j.instagram) ? j.instagram : [];
+        else if (s.length === 3 && s[2].endsWith('.json')) {
+          const pr = s[1], ad = s[2].slice(0, -5);
+          if (ad === '_kanal') kanallar[pr] = { ...j, id: pr }; else if (ad === '_iletilen') iletilen[pr] = j; else videolar[pr + '/' + ad] = { ...j, id: pr + '/' + ad, proje: pr, bolum: ad };
+        }
+      } else if (s[0] === 'video-notlar' && s.length === 4 && s[3].endsWith('.json')) (notlar[s[1] + '/' + s[2]] ||= []).push({ ...j, nid: s[2] + '/' + s[3].slice(0, -5) });
+    }
+    const sirala = (l) => (l || []).sort((a, b) => String(a.zaman).localeCompare(String(b.zaman)));
+    for (const v of Object.values(videolar)) {
+      v.notlar = sirala(notlar[v.id]).map((n) => ({ ...n, islem: iletilen[v.proje]?.[n.nid] || null }));
+      let durum = 'yeni', plan = null;
+      for (const n of v.notlar) { if (n.tur === 'onay') durum = 'onaylandi'; else if (n.tur === 'duzeltme') durum = 'duzeltme'; else if (n.tur === 'geri-al') durum = 'yeni'; else if (n.tur === 'instagram') plan = n.instagram?.iptal ? null : n.instagram || null; }
+      Object.assign(v, { durum, plan });
+      if (!kanallar[v.proje]) kanallar[v.proje] = { id: v.proje, ad: v.kanal || v.proje };
+    }
+    for (const k of Object.values(kanallar)) { k.notlar = sirala(notlar[k.id + '/_kanal']).map((n) => ({ ...n, islem: iletilen[k.id]?.[n.nid] || null })); k.elevenIstek = k.notlar.filter((n) => n.tur === 'elevenlabs').pop() || null; }
+    return { kanallar, videolar: Object.values(videolar).sort((a, b) => String(b.renderZaman).localeCompare(String(a.renderZaman))), hesaplar };
+  }
+  const VID = { onbellek: null, pencere: null, yerel: new Set(), cihaz: '' };
+  VID.getir = (yenile, tara) => {
+    if (!yenile && VID.onbellek) return VID.onbellek;
+    const kaynak = MASA ? api('/api/videolar' + (tara ? '?tara=1' : '')) : PK?.videolarGetir ? PK.videolarGetir() : null;
+    if (!kaynak) return Promise.resolve({ durum: 'yok' });
+    return (VID.onbellek = kaynak.then((r) => { VID.yerel = new Set(r.yerel || []); VID.cihaz = r.cihaz || ''; return { durum: 'tamam', ...videoBirlestir(r.dosyalar), sira: r.sira || 0, siraHata: r.siraHata || null, cevrimdisi: !!r.cevrimdisi }; },
+      (e) => { VID.onbellek = null; return { durum: 'hata', hata: e.message }; }));
+  };
+  VID.tazele = () => {
+    VID.onbellek = null;
+    if (/^#videolar/.test(location.hash) && !VID.pencere) { const y = scrollY; ciz(); scrollTo(0, y); }
+    else if (VID.pencere) VID.getir().then((b) => { const v = b.videolar?.find((x) => x.id === VID.pencere.id); if (v) VID.pencere.notlariCiz(v, b); });
+  };
+  const notYaz = (id, not) => (MASA ? api('/api/videolar/not', { id, ...not }) : PK?.videoNotYaz ? PK.videoNotYaz(id, not) : Promise.reject(new Error('Bu görünümde yazılamaz.')));
+  async function vdNot(id, not, mesaj) {
+    try { await notYaz(id, not); bildir(mesaj, 3200, 'tamam'); VID.onbellek = null; VID.tazele(); return true; }
+    catch (e) { bildir('Kaydedilemedi: ' + e.message, 8000, 'hata'); return false; }
+  }
+  const vdRozet = (v) => el('span', { class: 'rozet vd-' + v.durum, text: VD_DURUM[v.durum] || v.durum });
+  const islemMetni = (n, sahip) => (n.islem ? n.islem.sonuc + (n.islem.zaman ? ' · ' + zamanTR(n.islem.zaman) : '') : ['duzeltme', 'not', 'elevenlabs'].includes(n.tur) && (n.tur !== 'not' || n.metin) ? `bekliyor: ${sahip || 'videonun bulunduğu bilgisayar'} açılınca işlenir` : '');
+
+  async function elevenlabsAc(k) {
+    const tahmin = k.tahminKarakter != null ? `Tüm bölümler yeniden kurulursa ~${sayiTR(k.tahminKarakter)} karakter seslendirilir (ElevenLabs aylık kotası ~10.000).` : 'Tahmini karakter hesaplanamadı.';
+    const v = await formSor({
+      baslik: `${k.ad}: ElevenLabs'e geçilsin mi?`,
+      metin: `Bu kanalın seslendirmesi ücretsiz Edge'den ücretli ElevenLabs'e geçer (kadın Belma, erkek Doga). ${tahmin} Kanalın bulunduğu bilgisayar (${k.cihaz || '?'}) açıkken ses-gecis.py ile geçişi yapar. Ondan sonra bu kanalda kurulan HER bölüm (yeni ya da yeniden kurulan) ElevenLabs'le seslendirilir ve kredi harcar; kanal oturumuna "hangi bölümler yeniden kurulsun, sor" işi gider ama oturum bunu bir sonraki açılışında görür. Geri dönüş: kanal oturumunda ses-gecis.py --edge.`,
+      alanlar: [{ ad: 'onay', etiket: 'Evet, bu kanal için ElevenLabs kredisi harcanabilir', tur: 'onay', deger: false }],
+      dogrula: (d) => (d.onay ? null : 'Onay kutusunu işaretleyin.'), tamam: 'ElevenLabs\'e geç',
+    });
+    if (v?.onay) vdNot(k.id + '/_kanal', { tur: 'elevenlabs', onay: true, metin: 'ElevenLabs seslendirmesine geçiş onayı' }, 'ElevenLabs onayı kaydedildi; kanalın bilgisayarı uygular');
+  }
+
+  function videoPencere(v0, b0) {
+    VID.pencere?.kapat?.();
+    const d = el('dialog', { class: 'soru vd-pencere', 'aria-label': `${v0.kanal} · ${v0.bolum}` });
+    const oyn = el('div', { class: 'vd-oynatici' }, yukleniyor('Video yükleniyor…'));
+    const video = el('video', { controls: true, playsinline: true, preload: 'metadata' });
+    let blobUrl = null;
+    const anlik = () => (Number.isFinite(video.currentTime) ? Math.round(video.currentTime * 10) / 10 : null);
+    (async () => {
+      try {
+        let src;
+        if (MASA) src = VID.yerel.has(v0.id) ? '/api/videolar/oynat?id=' + encodeURIComponent(v0.id) : v0.onizleme ? '/api/videolar/onizleme?id=' + encodeURIComponent(v0.id) : null;
+        else if (v0.onizleme && PK?.videoOnizleme) { blobUrl = await PK.videoOnizleme(v0.onizleme.yol); src = blobUrl; }
+        if (!src) { oyn.replaceChildren(el('p', { style: 'padding:20px;text-align:center', text: `Önizleme henüz hazır değil. ${v0.cihaz || 'Videonun bulunduğu bilgisayar'} açıkken birkaç dakikada hazırlanır.` })); return; }
+        video.src = src; oyn.replaceChildren(video);
+      } catch (e) { oyn.replaceChildren(el('p', { style: 'padding:20px;text-align:center', text: 'Video açılamadı: ' + e.message })); }
+    })();
+    const baslik = el('div', {}, el('h3', { style: 'margin:0', text: `${v0.kanal} · ${v0.bolum}` }), el('small', { class: 'soluk', text: [sureMetin(v0.sure), v0.renderZaman ? 'render ' + zamanTR(v0.renderZaman) : '', v0.cihaz, MASA && !VID.yerel.has(v0.id) && v0.onizleme ? 'önizleme (540p)' : ''].filter(Boolean).join(' · ') }));
+    const durumYer = el('div', { class: 'vd-meta' });
+    const notListe = el('ul', { class: 'vd-notlar' });
+    const panel = el('div', {});
+    const vz = el('button', { class: 'btn', type: 'button', onclick: () => d.close() }, svg(IK.kapat, 'ikon k'), 'Kapat');
+    const tus = (ikon, ad, fn, cls = '') => el('button', { class: 'btn kucuk ' + cls, type: 'button', onclick: fn }, svg(ikon, 'ikon k'), ad);
+    let v = v0;
+    const metinForm = ({ baslikM, tur, ipucu, tamamM, mesaj, snVar = true }) => {
+      const ta = el('textarea', { maxlength: '2000', placeholder: ipucu });
+      const sn = el('input', { type: 'checkbox' }); sn.checked = snVar;
+      const snEt = el('span', { text: 'Videonun şu anki saniyesi' });
+      video.addEventListener('timeupdate', () => { snEt.textContent = `Videonun şu anki saniyesi (${snMetin(anlik() || 0)})`; });
+      const ok = el('button', { class: 'btn ana', type: 'button', text: tamamM });
+      ok.addEventListener('click', async () => { const m = ta.value.trim(); if (tur === 'duzeltme' && !m) { ta.focus(); return; } ok.disabled = true; if (await vdNot(v.id, { tur, metin: m, sn: sn.checked && video.currentTime > 0 ? anlik() : null }, mesaj)) panel.replaceChildren(); else ok.disabled = false; });
+      panel.replaceChildren(el('div', { class: 'vd-form' }, el('b', { text: baslikM }), el('label', {}, 'Not', ta), el('label', { class: 'yan' }, sn, snEt),
+        el('div', { class: 'tuslar' }, el('button', { class: 'btn', type: 'button', text: 'Vazgeç', onclick: () => panel.replaceChildren() }), ok)));
+      ta.focus();
+    };
+    const instagramForm = (b) => {
+      const p0 = v.plan || {};
+      const hesap = el('select', {}, el('option', { value: '', text: 'Hesap seç' }), ...(b.hesaplar || []).map((h) => el('option', { value: h, text: '@' + h, selected: h === p0.hesap })));
+      const ac = el('textarea', { maxlength: '2200', placeholder: 'Açıklama (caption)' }); ac.value = p0.aciklama || '';
+      const say = el('small', { class: 'soluk' }); const sayT = () => { say.textContent = `${ac.value.length} / 2200`; }; ac.addEventListener('input', sayT); sayT();
+      const et = el('input', { maxlength: '600', placeholder: '#etiket #etiket2' }); et.value = p0.etiketler || '';
+      const kapak = el('input', { type: 'number', min: '0', step: '0.1', placeholder: 'saniye' }); if (p0.kapakSn != null) kapak.value = p0.kapakSn;
+      const zaman = el('input', { type: 'datetime-local' }); if (p0.zaman) zaman.value = p0.zaman;
+      const yz = el('input', { type: 'checkbox' }); yz.checked = p0.yzEtiketi !== false;
+      const dn = el('input', { type: 'checkbox' }); dn.checked = p0.deneme !== false;
+      const ok = el('button', { class: 'btn ana', type: 'button', text: 'Planı kaydet' });
+      ok.addEventListener('click', async () => {
+        if (!hesap.value) { hesap.focus(); return bildir('Instagram hesabı seçin.', 3000, 'uyari'); }
+        ok.disabled = true;
+        const instagram = { hesap: hesap.value, aciklama: ac.value.trim(), etiketler: et.value.trim(), kapakSn: kapak.value === '' ? null : Number(kapak.value), zaman: zaman.value, yzEtiketi: yz.checked, deneme: dn.checked };
+        if (await vdNot(v.id, { tur: 'instagram', instagram, metin: '' }, 'Instagram planı kaydedildi')) panel.replaceChildren(); else ok.disabled = false;
+      });
+      panel.replaceChildren(el('div', { class: 'vd-form' }, el('b', { text: 'Instagram\'a planla' }),
+        el('p', { class: 'soluk', style: 'margin:0;font-size:.78rem', text: 'Plan kaydedilir; paylaşım Instagram bağlantısı tamamlanınca bu plana göre yapılır. Kaçan saatte kendiliğinden paylaşılmaz, sorulur.' }),
+        el('label', {}, 'Hesap', hesap), el('label', {}, 'Açıklama', ac, say), el('label', {}, 'Etiketler', et),
+        el('label', {}, 'Kapak karesi (saniye)', kapak, el('button', { class: 'btn kucuk', type: 'button', onclick: () => { const s = anlik(); if (s != null) kapak.value = s; } }, 'Videonun şu anki karesi')),
+        el('label', {}, 'Paylaşım zamanı', zaman), el('label', { class: 'yan' }, yz, el('span', { text: 'Yapay zekâ etiketi (AI info)' })), el('label', { class: 'yan' }, dn, el('span', { text: 'Deneme Reels (yalnız takip etmeyenlere)' })),
+        el('div', { class: 'tuslar' }, p0.hesap ? el('button', { class: 'btn tehlike-cizgi sol', type: 'button', text: 'Planı iptal et', onclick: async () => { if (await vdNot(v.id, { tur: 'instagram', instagram: { ...p0, iptal: true }, metin: '' }, 'Plan iptal edildi')) panel.replaceChildren(); } }) : null,
+          el('button', { class: 'btn', type: 'button', text: 'Vazgeç', onclick: () => panel.replaceChildren() }), ok)));
+    };
+    const tuslar = el('div', { class: 'vd-tuslar' });
+    const notlariCiz = (vv, b) => {
+      v = vv;
+      durumYer.replaceChildren(...[vdRozet(v), v.plan ? el('span', { class: 'rozet vd-plan', text: `Instagram: @${v.plan.hesap}${v.plan.zaman ? ' · ' + v.plan.zaman.replace('T', ' ') : ''}` }) : null].filter(Boolean));
+      tuslar.replaceChildren(...[
+        v.durum !== 'onaylandi' ? tus(IK.tamam, 'Onayla', () => vdNot(v.id, { tur: 'onay', metin: '' }, 'Onaylandı'), 'ana') : null,
+        tus(IK.kalem, 'Düzeltme iste', () => metinForm({ baslikM: 'Düzeltme iste', tur: 'duzeltme', ipucu: 'Ne düzelsin? (ör. altyazı yüzü kapatıyor, müzik çok yüksek)', tamamM: 'Kanal oturumuna gönder', mesaj: 'Düzeltme notu kaydedildi; kanal oturumuna iletilecek' })),
+        tus(IK.not, 'Not ekle', () => metinForm({ baslikM: 'Not ekle', tur: 'not', ipucu: 'Kanal oturumuna iletilir', tamamM: 'Kaydet', mesaj: 'Not kaydedildi', snVar: false })),
+        tus(IK.takvim, v.plan ? 'Instagram planı' : 'Instagram\'a planla', () => instagramForm(b)),
+        v.durum !== 'yeni' ? tus(IK.geriAl, 'Kararı geri al', () => vdNot(v.id, { tur: 'geri-al', metin: '' }, 'Karar geri alındı')) : null].filter(Boolean));
+      notListe.replaceChildren(...[...v.notlar].reverse().map((n) => el('li', {},
+        el('b', { text: VD_TUR[n.tur] || n.tur }),
+        n.sn != null ? el('span', {}, ' · ', el('span', { class: 'sn', title: 'Bu saniyeye git', text: snMetin(n.sn), onclick: () => { try { video.currentTime = n.sn; video.play?.(); } catch (_) {} } })) : null,
+        n.metin ? el('div', { text: n.metin }) : null,
+        n.tur === 'instagram' && n.instagram ? el('div', { class: 'soluk', text: n.instagram.iptal ? 'plan iptal edildi' : `@${n.instagram.hesap}${n.instagram.zaman ? ' · ' + n.instagram.zaman.replace('T', ' ') : ''}${n.instagram.aciklama ? ' · ' + n.instagram.aciklama.slice(0, 80) : ''}` }) : null,
+        el('small', { text: [zamanTR(n.zaman), n.kimden, islemMetni(n, v.cihaz)].filter(Boolean).join(' · ') }))));
+      if (!v.notlar.length) notListe.replaceChildren(el('li', { class: 'soluk', text: 'Henüz not yok. Onayla, düzeltme iste ya da Instagram\'a planla.' }));
+    };
+    notlariCiz(v0, b0);
+    d.append(el('div', { class: 'vd-ic' }, oyn, el('div', { class: 'vd-sag' }, baslik, durumYer, tuslar, panel,
+      el('div', {}, el('b', { style: 'font-size:.85rem', text: 'Notlar' }), el('p', { class: 'soluk', style: 'margin:2px 0 6px;font-size:.74rem', text: 'Düzeltme notları kanalın Claude oturumuna iş olarak gider; oturum bir sonraki açılışında (ya da posta okuyunca) görür.' }), notListe),
+      el('div', { class: 'tuslar', style: 'display:flex;justify-content:flex-end' }, vz))));
+    document.body.append(d);
+    VID.pencere = { id: v0.id, notlariCiz, kapat: () => d.close() };
+    d.addEventListener('close', () => { try { video.pause(); video.removeAttribute('src'); video.load(); } catch (_) {} if (blobUrl) URL.revokeObjectURL(blobUrl); d.remove(); if (VID.pencere?.id === v0.id) VID.pencere = null; });
+    d.showModal();
+  }
+
+  function videolarCiz(govde, b) {
+    if (b.durum === 'yok') { govde.replaceChildren(bosDurum(IK.video, 'Videolar uygulamada görünür', MOBIL ? 'Telefon uygulaması güncel değil: sayfayı yenileyin.' : 'Bu sayfa önizleme; videolar Proje Kontrol uygulamasında (pk arayuz) ve telefonda görünür.')); return; }
+    if (b.durum !== 'tamam') { govde.replaceChildren(bilgiKutu(IK.uyari, 'kotu', p('Videolar okunamadı: ' + (b.hata || 'bilinmeyen hata'))), el('div', {}, el('button', { class: 'btn', type: 'button', onclick: VID.tazele }, svg(IK.yenile), 'Yeniden dene'))); return; }
+    const kanalSec = el('select', { 'aria-label': 'Kanal' }, el('option', { value: '', text: 'Tüm kanallar' }), ...Object.values(b.kanallar).sort((a, c) => String(a.ad).localeCompare(String(c.ad), 'tr')).map((k) => el('option', { value: k.id, text: k.ad, selected: k.id === VF.kanal })));
+    const durumSec = el('select', { 'aria-label': 'Durum' }, ...[['', 'Tüm durumlar'], ['yeni', 'İncelenecek'], ['duzeltme', 'Düzeltme istendi'], ['onaylandi', 'Onaylandı'], ['plan', 'Instagram planlı']].map(([v, t]) => el('option', { value: v, text: t, selected: v === VF.durum })));
+    const liste = el('div', { class: 'pd-kolon' });
+    const ciz_ = () => {
+      const l = b.videolar.filter((v) => (!VF.kanal || v.proje === VF.kanal) && (!VF.durum || (VF.durum === 'plan' ? !!v.plan : v.durum === VF.durum)));
+      const gruplar = new Map(); for (const v of l) { if (!gruplar.has(v.proje)) gruplar.set(v.proje, []); gruplar.get(v.proje).push(v); }
+      const kartlar = [...gruplar.entries()].map(([pr, vs]) => {
+        const k = b.kanallar[pr] || { id: pr, ad: pr };
+        const el11 = k.elevenlabsOnay ? el('span', { class: 'rozet vd-onaylandi', title: k.elevenlabsOnay, text: 'ElevenLabs açık' })
+          : k.elevenIstek ? el('span', { class: 'rozet vd-duzeltme', title: islemMetni(k.elevenIstek, k.cihaz), text: k.elevenIstek.islem ? 'ElevenLabs: ' + k.elevenIstek.islem.sonuc : 'ElevenLabs onayı bekliyor' })
+            : el('button', { class: 'btn kucuk', type: 'button', title: 'Şu an ücretsiz Edge sesi', onclick: () => elevenlabsAc(k) }, 'ElevenLabs\'e geç…');
+        return kart({ baslik: `${k.ad} · ${vs.length}`, ikon: IK.video, sag: el11 },
+          el('div', { class: 'vd-izgara' }, ...vs.map((v) => tiklanir(el('div', { class: 'kucuk-kart vd-kart' },
+            el('h4', { text: v.bolum }),
+            el('div', { class: 'vd-meta' }, vdRozet(v), v.plan ? el('span', { class: 'rozet vd-plan', text: 'IG @' + v.plan.hesap }) : null),
+            el('div', { class: 'vd-meta' }, el('span', { text: [sureMetin(v.sure), v.renderZaman ? goreli(v.renderZaman, new Date()) : '', v.notlar.length ? v.notlar.length + ' not' : ''].filter(Boolean).join(' · ') }),
+              !v.onizleme && !(MASA && VID.yerel.has(v.id)) ? el('span', { title: 'Telefon önizlemesi henüz yüklenmedi', text: '· önizleme bekliyor' }) : null)),
+          () => videoPencere(v, b)))));
+      });
+      liste.replaceChildren(...(kartlar.length ? kartlar : [bosDurum(IK.video, b.videolar.length ? 'Eşleşen video yok' : 'Henüz video yok', b.videolar.length ? 'Süzgeçleri değiştirin.' : 'Kanallar bölüm render edince (bolumler/<bölüm>/cikti/*.mp4) burada görünür. Bilgisayar 10 dakikada bir tarar.')]));
+    };
+    kanalSec.addEventListener('change', () => { VF.kanal = kanalSec.value; ciz_(); });
+    durumSec.addEventListener('change', () => { VF.durum = durumSec.value; ciz_(); });
+    const ust = [];
+    if (b.cevrimdisi) ust.push(bilgiKutu(IK.uyari, 'uyari', p('Çevrimdışı: telefonda saklanan son kopya gösteriliyor.')));
+    if (b.sira) ust.push(bilgiKutu(IK.bulutYukle, '', p(`${b.sira} video için telefon önizlemesi hazırlanıyor (540p, arka planda).`)));
+    if (b.siraHata) ust.push(bilgiKutu(IK.uyari, 'uyari', p('Son önizleme hatası: ' + b.siraHata)));
+    govde.replaceChildren(...ust, el('div', { class: 'bilgi-suzgec' }, kanalSec, durumSec), liste);
+    ciz_();
+  }
+  GORUNUM.videolar = () => {
+    const v = gorunum('Videolar', 'Kanalların ürettiği bölümler · izle, onayla, düzeltme iste, ElevenLabs\'e geç, Instagram\'a planla',
+      el('button', { class: 'btn', type: 'button', title: MASA ? 'Kanalları şimdi tara' : 'Yeniden oku', onclick: () => { VID.onbellek = null; govde.replaceChildren(iskelet()); VID.getir(true, MASA).then((b) => { if (govde.isConnected) videolarCiz(govde, b); }); } }, svg(IK.yenile), MASA ? 'Tara' : 'Yenile'));
+    const govde = el('div', { class: 'pd-kolon' }, iskelet());
+    v.append(govde);
+    VID.getir().then((b) => { if (govde.isConnected) videolarCiz(govde, b); });
+    return v;
+  };
 
   // ================= KÜTÜPHANE, İNCELENECEK =================
   GORUNUM.kutuphane = () => {
