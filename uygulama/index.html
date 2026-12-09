@@ -1127,6 +1127,8 @@ a.ds-konu:hover h4, a.ds-konu:focus-visible h4 { text-decoration: underline; }
 .bant .metin { flex: 1; min-width: 12em; }
 .bant.kotu { background: var(--bad-soft); color: var(--bad); border-color: color-mix(in srgb, var(--bad) 30%, transparent); }
 .bant .btn.kucuk { background: var(--panel); }
+.bant .metin small { display: block; color: var(--muted); font-size: .78rem; margin-top: 2px; overflow-wrap: anywhere; }
+#bant:not([hidden]) + #geriBant { margin-top: 8px; }
 @media (max-width: 820px) { .bant { margin: 8px 16px 0; } }
 /* ---------- Durum düğmesi (üst çubuk): sağlık + bağlantı noktası, bildirim geçmişi ---------- */
 .durum-btn { position: relative; }
@@ -1295,7 +1297,7 @@ p.gorev-tam, .serit-rapor { margin: 6px 0 0; font-size: .84rem; white-space: pre
 .yakala-form :is(textarea, input, select):focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: var(--accent); }
 .yakala-form .tuslar { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 body.pencere-kip .kabuk { grid-template-columns: minmax(0, 1fr); }
-body.pencere-kip :is(.yan, #ust, #altNav, #bant) { display: none !important; }
+body.pencere-kip :is(.yan, #ust, #altNav, #bant, #geriBant) { display: none !important; }
 body.pencere-kip main { padding: 16px; }
 .soru.denetim { width: min(660px, calc(100vw - 32px)); }
 /* Videolar: kanalların bölüm videoları (izle, onayla, düzeltme notu, ElevenLabs, Instagram planı) */
@@ -1365,6 +1367,7 @@ body.pencere-kip main { padding: 16px; }
     </header>
     <div class="od-serit" id="odSerit" hidden role="region" aria-label="Claude oturumları: durum"></div>
     <div class="bant" id="bant" hidden role="status"></div>
+    <div class="bant" id="geriBant" hidden role="region" aria-label="Kapanmadan önce açık olan oturumlar"></div>
     <main id="ana" tabindex="-1"></main>
   </div>
 </div>
@@ -1699,7 +1702,7 @@ body.pencere-kip main { padding: 16px; }
     // Yeni kabuk etkinleşince sayfa güvenli olunca kendiliğinden yenilenir (arayüzün otomatik yenilemesi: yazılan metin, açık
     // pencere, kaydedilmemiş değişiklik beklenir; adres korunur). Sayfa zaten yeni kabuksa (ağdan yüklendi) yenilenmez; ilk
     // kurulumda da. Yeni servis çalışanı kendi sürümünü söyler (sw.js "kabuk-surumu"); yanıt gelmezse yeni sayılır.
-    const KABUK = 'mxfd5bz7';
+    const KABUK = 'mxfyctcg';
     const vardi = !!navigator.serviceWorker.controller;
     const yeniKabuk = (v) => {
       if (!v || v === KABUK) return;
@@ -3136,7 +3139,7 @@ body.pencere-kip main { padding: 16px; }
   /** Cihaz kaydındaki ad → şeritteki kısa ad ("ACER Laptop" → ACER) */
   const odCihazAd = (c) => String(c?.gorunenAd || c?.cihaz || '').split(/[\s-]/)[0].toUpperCase();
   const OD_SIRA = { soru: 0, izin: 1, hata: 2, bekliyor: 3, calisiyor: 4, bosta: 5 }; // lib/oturum-durum.mjs ONCELIK
-  const OD_KAYIT_BAYAT_MS = 5 * 60_000; // bilgisayar kaydını 2 dk'da bir yazar; daha eskiyse kapalı / çevrimdışı olabilir
+  const OD_KAYIT_BAYAT_MS = 12 * 60_000; // bilgisayar kaydını değişince, değişmezse 10 dk'da bir yazar (sunucu.mjs CIHAZ_KALP_MS); daha eskiyse kapalı / çevrimdışı olabilir
   /**
    * Telefon: kayıt deposundaki cihaz kayıtlarından iki bilgisayarın açık Claude oturumlarının hepsi, bilgisayardaki şerit gibi
    * (soru / izin önde, boşta en sonda; Kaan, 21.11: "hangi cihazda ne oluyor … boştaysa boşta"). Soru metni ve son mesaj yayında
@@ -3296,6 +3299,58 @@ body.pencere-kip main { padding: 16px; }
   }
   if (MASA) { setTimeout(odYenile, 400); setInterval(() => { if (document.visibilityState === 'visible') { if (Date.now() - OD.son > 60_000) odYenile(); else odCiz(); } }, 30_000); }
 
+  // ================= GERİ YÜKLEME (bilgisayar kapanınca açık oturumlar; lib/geri-yukle.mjs) =================
+  // Kaan'ın kararı: kendiliğinden açılmaz; her sekmede ince bant "Kapanmadan önce N oturum açıktı — Geri yükle / Yoksay". Çalışan
+  // Claude oturumuna, ekranı hazır olunca devam mesajı gider. Yalnızca bilgisayardaki uygulamada (telefonda bant yok).
+  const GY = { teklif: [], suruyor: false, istek: null, sonuc: null, hata: null, tazele: async () => {} };
+  if (MASA) {
+    const GY_DURUM = { calisiyor: 'çalışıyordu', soru: 'soru bekliyordu', izin: 'izin bekliyordu', bekliyor: 'sıra sendeydi', hata: 'takılmıştı', bosta: 'boştaydı' };
+    const gyAd = (x) => (x.projeAd || x.ad || x.id.slice(0, 8)) + (x.arac === 'codex' ? ' (Codex)' : '');
+    const gyCiz = () => {
+      const b = $('#geriBant'), l = GY.teklif, kilit = !!GY.istek || GY.suruyor;
+      if (!l.length && !GY.sonuc && !GY.hata && !kilit) { b.hidden = true; b.replaceChildren(); return; }
+      const kotu = !!(GY.hata || GY.sonuc?.hata);
+      b.className = 'bant' + (kotu ? ' kotu' : '');
+      const dugmeler = [];
+      let ana, alt = null;
+      if (kilit) {
+        ana = GY.istek === 'yoksay' ? 'Teklif kapatılıyor…' : `${l.length || ''} oturum açılıyor… Çalışan oturumlara Claude ekranı hazır olunca devam mesajı gider (büyük oturumlarda bir dakikayı bulabilir).`.trim();
+        dugmeler.push(el('button', { class: 'btn kucuk', type: 'button', disabled: true }, 'Geri yükle'), el('button', { class: 'btn kucuk', type: 'button', disabled: true }, 'Yoksay'));
+      } else if (l.length) {
+        ana = `Kapanmadan önce ${l.length} oturum açıktı`;
+        const ilk = l.slice(0, 6).map((x) => gyAd(x) + (GY_DURUM[x.durum] ? ` · ${GY_DURUM[x.durum]}` : ''));
+        alt = ilk.join(' — ') + (l.length > 6 ? ` — +${l.length - 6}` : '') + (GY.sonuc ? ` · Son deneme: ${GY.sonuc.metin}` : '') + (GY.hata ? ` · ${GY.hata}` : '');
+        dugmeler.push(el('button', { class: 'btn kucuk', type: 'button', title: 'Hepsini kaldıkları konuşmadan uygulama içi terminalde aç', onclick: gyGeriYukle }, 'Geri yükle'),
+          el('button', { class: 'btn kucuk', type: 'button', title: 'Bu teklifi kalıcı olarak kapat', onclick: gyYoksay }, 'Yoksay'));
+      } else {
+        ana = GY.sonuc ? 'Geri yükleme: ' + GY.sonuc.metin : GY.hata;
+        dugmeler.push(el('button', { class: 'btn kucuk', type: 'button', onclick: () => { GY.sonuc = null; GY.hata = null; gyCiz(); } }, 'Kapat'));
+      }
+      b.replaceChildren(svg(kotu ? IK.uyari : IK.yenile), el('span', { class: 'metin' }, el('span', { text: ana }), alt ? el('small', { text: alt }) : null), ...dugmeler);
+      b.hidden = false;
+    };
+    GY.tazele = async () => {
+      try { const j = await api('/api/geri-yukle'); GY.teklif = Array.isArray(j.teklif) ? j.teklif : []; GY.suruyor = !!j.suruyor; if (GY.hata?.startsWith('Teklif alınamadı')) GY.hata = null; }
+      catch (e) { if (e.durum) GY.hata = 'Teklif alınamadı: ' + e.message; else console.error('geri yükleme teklifi:', e); } // bağlantı kopukluğunu bağlantı bandı söyler
+      gyCiz();
+    };
+    async function gyGeriYukle() {
+      if (GY.istek) return;
+      GY.istek = 'geri'; GY.sonuc = null; GY.hata = null; gyCiz();
+      try { const r = await api('/api/geri-yukle', { idler: GY.teklif.map((x) => x.id) }); GY.sonuc = r.ozet || { metin: 'Açılacak oturum kalmamış.', hata: 0 }; }
+      catch (e) { GY.sonuc = { metin: 'Geri yüklenemedi: ' + e.message, hata: 1 }; }
+      finally { GY.istek = null; await GY.tazele(); }
+      if (GY.sonuc && !GY.sonuc.hata) bildir('Geri yükleme: ' + GY.sonuc.metin, 8000, 'tamam');
+    }
+    async function gyYoksay() {
+      if (GY.istek) return;
+      GY.istek = 'yoksay'; GY.sonuc = null; GY.hata = null; gyCiz();
+      try { await api('/api/geri-yukle/yoksay', {}); } catch (e) { GY.hata = 'Yoksayılamadı: ' + e.message; }
+      finally { GY.istek = null; await GY.tazele(); }
+    }
+    setTimeout(() => GY.tazele(), 700);
+  }
+
   // ================= CANLI GÜNCELLEME (F5 gerekmez) =================
   let canliTazele = async () => {}; // işlemden sonra durumları yerinde tazeler (bilgisayardaki uygulamada dolar)
   // Sunucu kayıt deposunu ve kataloğu izler, /api/olaylar ile "şu alan değişti" der; yalnızca o veri yeniden çekilip ekran yerinde
@@ -3424,6 +3479,7 @@ body.pencere-kip main { padding: 16px; }
       if (alanlar.includes('guncelleme')) surumSatiriTazele(); // otomatik güncelleme durumu (bekliyor, güncelleniyor, başarısız)
       if (alanlar.includes('terminal')) trmListeTazele(); // === Faz 3 · Terminal === sekme listesi ve durumlar (başka pencereden açılan da)
       if (alanlar.includes('oturum-durum') || alanlar.includes('terminal') || alanlar.includes('durumlar')) odYenile(); // üst şerit: Claude oturumlarının durumu (kancalardan)
+      if (alanlar.includes('geri-yukle')) GY.tazele(); // bilgisayar kapanmadan önce açık olan oturumlar: bant
     };
     // Bağlantı: sunucu yeniden başlarsa (güncelleme, çökme, "pk arayuz") pencere kendiliğinden yeniden bağlanır. Belirteç
     // yeniden başlatmada korunur (arayuz.json); geçersizse (401) pencerenin yeniden açılması istenir — belirteç sayfaya taşınmaz.
@@ -3436,7 +3492,7 @@ body.pencere-kip main { padding: 16px; }
         if (onceki !== 'acik') {
           if (!YB.bekleniyor) bildir('Bağlantı yeniden kuruldu', 3000, 'tamam');
           if (Object.keys(yerelYama(yerel, yerelIlk)).length) kaydet(); else yerelYenile(); // koparken yazılan kayıt gönderilir
-          durumYenile(); saglikYenile(); api('/api/ping').then((j) => { surecBak(j); surumBak(j); }).catch(() => {});
+          durumYenile(); saglikYenile(); GY.tazele(); api('/api/ping').then((j) => { surecBak(j); surumBak(j); }).catch(() => {});
         }
       } else if (d === 'yetki') bantGoster('baglanti', 'Oturum geçersiz (uygulama yeni belirteçle açılmış). Bu pencereyi kapatıp Proje Kontrol\'ü yeniden açın.', 'Yeniden dene', () => yokla(), { ton: 'kotu', oncelik: 5 });
       else bantGoster('baglanti', 'Uygulamayla bağlantı koptu · yeniden bağlanılıyor…', 'Şimdi dene', () => yokla(), { ton: 'kotu', oncelik: 5 });
@@ -4147,7 +4203,7 @@ body.pencere-kip main { padding: 16px; }
     const r = { simdi: (typeof j === 'object' && (j.simdi || j.suAn)) || bul_('Şu an'), siradaki: (typeof j === 'object' && j.siradaki) || bul_('Sıradaki') };
     return r.simdi || r.siradaki ? r : null;
   }
-  const hafizaGetir = (id) => (hafizaOnbellek[id] ??= MASA ? api('/api/hafiza/' + encodeURIComponent(id)).then(hafizaCoz, () => null) : Promise.resolve(null));
+  const hafizaGetir = (id) => (hafizaOnbellek[id] ??= MASA ? api('/api/hafiza/' + encodeURIComponent(id)).then(hafizaCoz, (e) => { if (!e.durum || e.durum >= 500) delete hafizaOnbellek[id]; return null; }) : Promise.resolve(null)); // ağ / sunucu hatası önbellekte kalmaz (sonraki çizimde yeniden denenir); 404 (hafıza yok) kalır
   function hafizaKutu(x) {
     const k = el('div', { hidden: true });
     hafizaGetir(x.id).then((h) => { if (h && k.isConnected) k.replaceWith(kart({ baslik: 'Kaldığım yer', ikon: IK.not, sag: denetleDugmesi(x) },el('dl', { class: 'ozellik' }, ...[['Şu an', h.simdi], ['Sıradaki', h.siradaki]].filter(([, d]) => d).flatMap(([a, d]) => [el('dt', { text: a }), el('dd', { text: d })])))); });
@@ -5130,7 +5186,9 @@ body.pencere-kip main { padding: 16px; }
     const canli = (x.saglik.oneriler || []).map(oneriIs);
     // Öneri işinin kimliği metninden: iki cihaz aynı öneriyi aynı kimlikle ekler (öğe düzeyinde birleşince çift olmaz)
     const oneriId = (m) => { let h = 0; for (const c of m) h = (Math.imul(h, 31) + c.charCodeAt(0)) | 0; return 'o-' + (h >>> 0).toString(36); };
-    if (!d.isler) d.isler = canli.map((metin) => ({ id: oneriId(metin), metin, k: 'yap', kaynak: 'sağlık önerisi' }));
+    // Hiç düzenlenmemiş projede varsayılan liste veriye yazılmaz: yalnızca açmak sayfayı "kaydedilmemiş" yapar, oto yenileme bekler
+    // ve yerelYenile atlanırdı. İlk düzenlemede kanbanSekme listeyi bağlar (islerBagla).
+    if (!d.isler) return canli.map((metin) => ({ id: oneriId(metin), metin, k: 'yap', kaynak: 'sağlık önerisi' }));
     else {
       // Önerilerden gelenler canlı tutulur: koşulu kalkan kendiliğinden kapanır (kapandi: 'otomatik'), geri gelen yeniden açılır,
       // yeni öneri eklenir. Elle eklenen, elle kapatılan ya da silinen (gizli) işlere dokunulmaz.
@@ -5468,14 +5526,15 @@ body.pencere-kip main { padding: 16px; }
   }
   function kanbanSekme(x, govde, guncelle) {
     const liste = isler(x);
+    const islerBagla = () => { const d = pd(x.id); if (!d.isler) d.isler = liste; kaydet(); }; // türetilmiş liste ilk düzenlemede veriye girer
     const KOL = [['yap', 'Yapılacak'], ['sur', 'Sürüyor'], ['bitti', 'Bitti']];
     const giris = el('input', { id: 'yeniIs', placeholder: 'Yeni iş yazın, Enter\'a basın', 'aria-label': 'Yeni iş' });
-    const ekle = () => { const v = giris.value.trim(); if (!v) return; liste.push({ id: 'y' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), metin: v, k: 'yap' }); kaydet(); giris.value = ''; ciz_(); guncelle(); };
+    const ekle = () => { const v = giris.value.trim(); if (!v) return; liste.push({ id: 'y' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), metin: v, k: 'yap' }); islerBagla(); giris.value = ''; ciz_(); guncelle(); };
     giris.addEventListener('keydown', (e) => { if (e.key === 'Enter') ekle(); });
     const kb = el('div', { class: 'kanban' });
     let acikMenu = null;
     const menuKapat = () => { if (acikMenu) { acikMenu.remove(); acikMenu = null; kb.querySelectorAll('.is-menu-btn[aria-expanded="true"]').forEach((b) => b.setAttribute('aria-expanded', 'false')); } };
-    const degisti = () => { kaydet(); ciz_(); guncelle(); };
+    const degisti = () => { islerBagla(); ciz_(); guncelle(); };
     // Sil: elle eklenen iş listeden çıkar; sağlık önerisinden gelen iş gizlenir (silinse öneri yeniden eklerdi). İkisi de geri alınır.
     function sil(i) {
       const yer = liste.indexOf(i); if (yer < 0) return;
@@ -5484,7 +5543,7 @@ body.pencere-kip main { padding: 16px; }
       degisti();
       geriAlinir(`Silindi: ${eski.metin.length > 60 ? eski.metin.slice(0, 59) + '…' : eski.metin}`, () => {
         if (oneri) { for (const a of Object.keys(i)) delete i[a]; Object.assign(i, eski); } else if (!liste.some((o) => o.id === eski.id)) liste.splice(Math.min(yer, liste.length), 0, eski);
-        if (govde.isConnected) degisti(); else kaydet();
+        if (govde.isConnected) degisti(); else islerBagla();
       }, '');
     }
     function duzenle(i, kartN) {
@@ -5643,7 +5702,7 @@ body.pencere-kip main { padding: 16px; }
       const bilgi = [v.kapsam === 'bagimlilik' ? 'bağımlılık taraması' : null, v.arac === 'codex' ? `Codex · ${v.model || ''}${v.derinlik ? ' · ' + v.derinlik : ''}` : 'Claude', v.kaynak === 'yedek' ? 'yedekten' : null, etkin ? v.adim : null,
         s ? `${s.toplam} bulgu${s.dogru != null ? ` · ${s.dogru} doğrulandı${s.yanlis ? ', ' + s.yanlis + ' yanlış' : ''}` : ''}` : null, otZaman(v.bitis || v.olusturma)].filter(Boolean).join(' · ');
       const tus = el('div', { class: 'serit-tus' }, ...[
-        v.durum === 'bitti' ? el('button', { class: 'btn kucuk' + (acik ? '' : ' ana'), type: 'button', 'aria-expanded': String(acik), onclick: () => { if (acik) INC.acik.delete(v.id); else { INC.acik.add(v.id); if (!INC.rapor.has(v.id)) raporGetir(v.id); } listeCiz(); } }, svg(IK.rapor, 'ikon k'), acik ? 'Raporu kapat' : 'Raporu aç') : null,
+        v.durum === 'bitti' ? el('button', { class: 'btn kucuk' + (acik ? '' : ' ana'), type: 'button', 'aria-expanded': String(acik), onclick: () => { if (acik) INC.acik.delete(v.id); else { INC.acik.add(v.id); if (!INC.rapor.has(v.id) || INC.rapor.get(v.id).hata) raporGetir(v.id); } listeCiz(); } }, svg(IK.rapor, 'ikon k'), acik ? 'Raporu kapat' : 'Raporu aç') : null,
         el('button', { class: 'btn kucuk', type: 'button', 'aria-expanded': String(gAcik), onclick: () => { if (gAcik) INC.gunlukAcik.delete(v.id); else { INC.gunlukAcik.add(v.id); gunlukGetir(v.id); } listeCiz(); } }, svg(IK.liste, 'ikon k'), gAcik ? 'Günlüğü kapat' : 'Günlük'),
         etkin ? el('button', { class: 'btn kucuk', type: 'button', onclick: async () => { try { await api('/api/inceleme/durdur', { id: v.id }); bildir('Durdurma istendi.', 3000, 'tamam'); } catch (e) { bildir(e.message, 6000, 'hata'); } } }, 'Durdur') : null,
       ].filter(Boolean));
@@ -5655,6 +5714,7 @@ body.pencere-kip main { padding: 16px; }
       return el('li', { class: 'serit' }, el('div', { class: 'serit-ust' }, el('span', { class: 'etiket ' + ton, text: ad }), el('span', { class: 'mono serit-id', text: v.id }), el('span', { class: 'soluk serit-bilgi', text: bilgi }), tus), ...ek);
     }
     async function raporGetir(id) {
+      // Hata gösterilir ama kalıcı değil: rapor yeniden açılınca tekrar istenir (geçici ağ hatası sayfa yenilenene kadar kalmasın)
       try { INC.rapor.set(id, await api('/api/inceleme/rapor?id=' + encodeURIComponent(id))); } catch (e) { INC.rapor.set(id, { hata: e.message }); }
       if (govde.isConnected) listeCiz();
     }
@@ -5710,10 +5770,12 @@ body.pencere-kip main { padding: 16px; }
         r.uyarilar?.length ? el('div', {}, ...r.uyarilar.map((u) => el('p', { class: 'serit-uyari', text: 'Not: ' + u }))) : null,
       ].filter(Boolean));
     }
-    const tazele = () => { if (govde.isConnected) yukle(); else if (INC.tazele === tazele) INC.tazele = null; };
+    // govde sekme değişince de bağlı kalır: bu sekmenin kendi öğesi (listeYer) denetlenir, yoksa her girişte zamanlayıcı birikirdi
+    const tazele = () => { if (listeYer.isConnected) yukle(); else if (INC.tazele === tazele) INC.tazele = null; };
     INC.tazele = tazele;
     // Süren incelemede açık günlük 3 sn'de bir
-    const z = setInterval(() => { if (!govde.isConnected) { clearInterval(z); return; } if (V?.incelemeler.some(incEtkin)) for (const id of INC.gunlukAcik) gunlukGetir(id); }, 3000);
+    clearInterval(INC.z);
+    const z = INC.z = setInterval(() => { if (!listeYer.isConnected) { clearInterval(z); return; } if (V?.incelemeler.some(incEtkin)) for (const id of INC.gunlukAcik) gunlukGetir(id); }, 3000);
     yukle();
   }
   /** Projeler sayfası: görünen kapsamdaki projelerden seçilenler sırayla incelenir (sunucuda sıra; biri bitince sıradaki) */
@@ -5977,10 +6039,12 @@ body.pencere-kip main { padding: 16px; }
       catch (e) { bildir('Atılamadı: ' + e.message, 9000, 'hata'); }
       yukle();
     }
-    const tazele = () => { if (govde.isConnected) yukle(); else if (GOREV.tazele === tazele) GOREV.tazele = null; };
+    // govde sekme değişince de bağlı kalır: bu sekmenin kendi öğesi (listeYer) denetlenir, yoksa her girişte zamanlayıcı birikirdi
+    const tazele = () => { if (listeYer.isConnected) yukle(); else if (GOREV.tazele === tazele) GOREV.tazele = null; };
     GOREV.tazele = tazele;
-    const z = setInterval(() => {
-      if (!govde.isConnected) { clearInterval(z); if (GOREV.tazele === tazele) GOREV.tazele = null; return; }
+    clearInterval(GOREV.z);
+    const z = GOREV.z = setInterval(() => {
+      if (!listeYer.isConnected) { clearInterval(z); if (GOREV.tazele === tazele) GOREV.tazele = null; return; }
       if (!V || document.visibilityState !== 'visible') return;
       const etkin = new Set(V.gorevler.flatMap((g) => g.seritler.filter(gorevEtkin).map((s) => s.id)));
       for (const id of GOREV.acik) if (etkin.has(id)) gunlukGetir(id);
@@ -6092,16 +6156,18 @@ body.pencere-kip main { padding: 16px; }
       bildir(tamam || (s.yeni != null ? `Dizin hazır: ${sayiTR(s.yeni)} yeni yedek okundu${s.hatali?.length ? `, ${s.hatali.length} yedek okunamadı` : ''}; konular güncellendi.` : `Konulara ayrıldı: ${sayiTR(s.dosya || 0)} dosya.`), 7000, s.hatali?.length ? 'uyari' : '');
     } catch (e) { bildir('Dosya işi bitmedi: ' + e.message, 10000, 'hata'); }
     DS.is = null;
-    if (rota.ad === 'dosyalar') ciz();
+    dsCiz();
   }
+  // Kurallar sekmesinde kaydedilmemiş değişiklik varken (data-ds-kirli) sayfa yeniden çizilmez: yeniden çizim onları silerdi
+  const dsCiz = () => { if (rota.ad === 'dosyalar' && !document.querySelector('[data-ds-kirli]')) ciz(); };
   async function dsDizinle() {
     if (DS.is) return;
-    try { const r = await api('/api/dosyalar/dizinle', {}); if (rota.ad === 'dosyalar') ciz(); await dsIsIzle(r.is); }
+    try { const r = await api('/api/dosyalar/dizinle', {}); dsCiz(); await dsIsIzle(r.is); }
     catch (e) { bildir('Dizine alınamadı: ' + e.message, 10000, 'hata'); }
   }
   async function dsDuzenle() {
     if (DS.is) return;
-    try { const r = await api('/api/dosyalar/duzenle', {}); if (rota.ad === 'dosyalar') ciz(); await dsIsIzle(r.is, { mesaj: 'Konulara ayrılıyor…' }); }
+    try { const r = await api('/api/dosyalar/duzenle', {}); dsCiz(); await dsIsIzle(r.is, { mesaj: 'Konulara ayrılıyor…' }); }
     catch (e) { bildir('Konulara ayrılamadı: ' + e.message, 10000, 'hata'); }
   }
   // ---- Konuya göre kütüphane (kurallar: lib/dosya-kurallar.mjs; kullanıcı kuralları yalnızca bu bilgisayarda) ----
@@ -6198,8 +6264,8 @@ body.pencere-kip main { padding: 16px; }
       const cAdi = (c) => dz.cihazlar.find((x) => x.cihaz === c)?.ad || c;
       const cihazSec = [['', 'Bütün cihazlar'], ...dz.cihazlar.map((c) => [c.cihaz, c.ad])];
       const kaydet = el('button', { class: 'btn ana kucuk', type: 'button', disabled: true }, svg(IK.tamam), 'Kaydet ve uygula');
-      const degisti = () => { kaydet.disabled = !!DS.is; };
-      kaydet.addEventListener('click', async () => { kaydet.disabled = true; try { await dsKurallariKaydet(d.kullanici, [...d.kapali]); } catch (e) { kaydet.disabled = false; bildir('Kaydedilemedi: ' + e.message, 9000, 'hata'); } });
+      const degisti = () => { kaydet.disabled = !!DS.is; kutu.dataset.dsKirli = '1'; };
+      kaydet.addEventListener('click', async () => { kaydet.disabled = true; try { await dsKurallariKaydet(d.kullanici, [...d.kapali]); delete kutu.dataset.dsKirli; } catch (e) { kaydet.disabled = false; bildir('Kaydedilemedi: ' + e.message, 9000, 'hata'); } });
       const benim = el('div', { class: 'ds-agac', role: 'list' });
       const tus = (t, ik, fn, etiket) => el('button', { class: 'btn kucuk', type: 'button', title: etiket, 'aria-label': etiket, onclick: fn }, ik ? svg(ik) : null, t);
       const tasi = (i, j) => { const [x] = d.kullanici.splice(i, 1); d.kullanici.splice(j, 0, x); degisti(); cizBenim(); };
@@ -6579,10 +6645,12 @@ body.pencere-kip main { padding: 16px; }
     let sonMd = '';
     kopyaBtn.addEventListener('click', () => kopyala(sonMd, 'Rapor panoya kopyalandı'));
     const gunAy = (t) => new Date(t).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' });
+    let sira = 0; // aralık art arda değişirse geç gelen eski yanıt yenisini ezmesin
     const yukle = async () => {
+      const s = ++sira;
       icerik.replaceChildren(yukleniyor('Rapor hazırlanıyor…')); kopyaBtn.disabled = true;
       try {
-        const r = await api('/api/rapor?gun=' + gunSec.value); sonMd = r.md || ''; kopyaBtn.disabled = !sonMd;
+        const r = await api('/api/rapor?gun=' + gunSec.value); if (s !== sira) return; sonMd = r.md || ''; kopyaBtn.disabled = !sonMd;
         if (!r.satirlar?.length) { icerik.replaceChildren(kart({}, bosDurum(IK.rapor, 'Bu aralıkta kayıtlı hareket yok', 'Commit ya da değişen dosya bulunamadı.'))); return; }
         const kartlar = [];
         for (const kat of [...IS_KAT, 'Kişisel', 'Hobi', ...new Set(r.satirlar.map((x) => x.kategori).filter((k) => !IS_KAT.has(k) && !['Kişisel', 'Hobi'].includes(k)))]) {
@@ -6603,7 +6671,7 @@ body.pencere-kip main { padding: 16px; }
           kartlar.push(k);
         }
         icerik.replaceChildren(...kartlar);
-      } catch (e) { icerik.replaceChildren(bilgiKutu(IK.uyari, 'kotu', p('Rapor hazırlanamadı: ' + e.message))); }
+      } catch (e) { if (s === sira) icerik.replaceChildren(bilgiKutu(IK.uyari, 'kotu', p('Rapor hazırlanamadı: ' + e.message))); }
     };
     gunSec.addEventListener('change', () => { onbellek.raporGun = gunSec.value; yukle(); });
     yukle();
@@ -6803,7 +6871,8 @@ body.pencere-kip main { padding: 16px; }
     });
     es.addEventListener('veri', (e) => { const s = coz(e); if (typeof s !== 'string') return; x.term.write(s); x.konum = Number(e.lastEventId) || x.konum + s.length; });
     es.addEventListener('bitti', (e) => { es.close(); if (TRM.akis?.es === es) TRM.akis = null; trmBitti(x, coz(e)); });
-    es.addEventListener('yok', () => { es.close(); if (TRM.akis?.es === es) TRM.akis = null; trmListeTazele(); });
+    // Art arda "yok" (liste henüz tazelenmemiş): hemen yeniden bağlanıp istek döngüsüne girmesin, ikincisinden sonra 2 sn bekler
+    es.addEventListener('yok', () => { es.close(); if (TRM.akis?.es === es) TRM.akis = null; const sik = Date.now() - (TRM.yokSon || 0) < 3000; TRM.yokSon = Date.now(); if (sik) setTimeout(trmListeTazele, 2000); else trmListeTazele(); });
   }
   function trmYenidenCizdir(x) {
     if (x.bitti) return;
@@ -7210,6 +7279,8 @@ body.pencere-kip main { padding: 16px; }
     else if (VID.pencere) VID.getir().then((b) => { const v = b.videolar?.find((x) => x.id === VID.pencere.id); if (v) VID.pencere.notlariCiz(v, b); });
   };
   const notYaz = (id, not) => (MASA ? api('/api/videolar/not', { id, ...not }) : PK?.videoNotYaz ? PK.videoNotYaz(id, not) : Promise.reject(new Error('Bu görünümde yazılamaz.')));
+  /** Düğme işleyicisi: istek sürerken düğme kilitli (çift dokunuşta çift not gitmesin) */
+  const vdKilitli = (fn) => async (e) => { const b = e?.currentTarget; if (b?.disabled) return; if (b) b.disabled = true; try { await fn(); } finally { if (b) b.disabled = false; } };
   async function vdNot(id, not, mesaj) {
     try { await notYaz(id, not); bildir(mesaj, 3200, 'tamam'); VID.onbellek = null; VID.tazele(); return true; }
     catch (e) { bildir('Kaydedilemedi: ' + e.message, 8000, 'hata'); return false; }
@@ -7228,6 +7299,9 @@ body.pencere-kip main { padding: 16px; }
     for (const v of vs) { const i = k.seriler.findIndex((x) => no(v) >= x.aralik[0] && no(v) <= x.aralik[1]); (i >= 0 ? g[i][1] : diger).push(v); }
     return [...g, ['Diğer', diger]].filter(([, l]) => l.length);
   };
+  // Raf (Video Motoru): tam video Drive'da, bilgisayarda yalnız etiketi var; pencere 540p önizlemeyi oynatır
+  const vdBurada = (v) => VID.yerel.has(v.id) || (!!v.rafta && v.cihaz === VID.cihaz);
+  const vdRafRozet = (v) => (v.rafta ? el('span', { class: 'rozet', title: 'Tam video Drive rafında; bilgisayarda yer tutmuyor. Gerekirse: node motor/araclar/raf.mjs getir <video>', text: 'Rafta' }) : null);
   const bolumSira = (a, b) => String(a.bolum).localeCompare(String(b.bolum), 'tr', { numeric: true });
   const islemMetni = (n, sahip) => (n.islem ? n.islem.sonuc + (n.islem.zaman ? ' · ' + zamanTR(n.islem.zaman) : '') : ['duzeltme', 'not', 'elevenlabs'].includes(n.tur) && (n.tur !== 'not' || n.metin) ? `bekliyor: ${sahip || 'videonun bulunduğu bilgisayar'} açılınca işlenir` : '');
 
@@ -7292,12 +7366,12 @@ body.pencere-kip main { padding: 16px; }
     const paylasimCiz = () => {
       const pk = v.paylasim, sat = (ad, metin) => metin ? el('div', { class: 'vd-pay-sat' }, el('div', { class: 'vd-pay-bas' }, el('b', { text: ad }), el('button', { class: 'btn kucuk', type: 'button', onclick: () => kopyala(metin, ad + ' kopyalandı') }, 'Kopyala')), el('div', { class: 'vd-pay-metin', text: metin })) : null;
       const isaret = v.yayin === 'paylasildi' && v.plan?.durum === 'paylasildi'
-        ? el('button', { class: 'btn kucuk', type: 'button', onclick: () => vdNot(v.id, { tur: 'instagram', instagram: { ...(v.plan || {}), iptal: true }, metin: '' }, 'Paylaşıldı işareti kaldırıldı') }, 'Paylaşılmadı olarak geri al')
-        : el('button', { class: 'btn kucuk', type: 'button', onclick: () => vdNot(v.id, { tur: 'instagram', instagram: { ...(v.plan || {}), durum: 'paylasildi', iptal: false }, metin: '' }, 'Paylaşıldı olarak işaretlendi') }, 'Paylaşıldı olarak işaretle');
+        ? el('button', { class: 'btn kucuk', type: 'button', onclick: vdKilitli(() => vdNot(v.id, { tur: 'instagram', instagram: { ...(v.plan || {}), iptal: true }, metin: '' }, 'Paylaşıldı işareti kaldırıldı')) }, 'Paylaşılmadı olarak geri al')
+        : el('button', { class: 'btn kucuk', type: 'button', onclick: vdKilitli(() => vdNot(v.id, { tur: 'instagram', instagram: { ...(v.plan || {}), durum: 'paylasildi', iptal: false }, metin: '' }, 'Paylaşıldı olarak işaretlendi')) }, 'Paylaşıldı olarak işaretle');
       paylasimYer.replaceChildren(el('div', { class: 'vd-form' },
         el('div', { class: 'vd-pay-bas' }, el('b', { text: 'Paylaşım' }), el('span', { class: 'vd-meta' }, vdYayinRozet(v) || el('span', { class: 'soluk', text: 'Henüz paylaşılmadı' }))),
         pk ? null : el('p', { class: 'soluk', style: 'margin:0;font-size:.78rem', text: 'Kanalın paylaşılacaklar klasöründe bu bölüm için açıklama bulunamadı.' }),
-        pk?.kapak && MASA && VID.yerel.has(v.id) ? el('img', { class: 'vd-pay-kapak', src: '/api/videolar/kapak?id=' + encodeURIComponent(v.id), alt: 'Kapak' }) : null,
+        pk?.kapak && MASA && vdBurada(v) ? el('img', { class: 'vd-pay-kapak', src: '/api/videolar/kapak?id=' + encodeURIComponent(v.id), alt: 'Kapak' }) : null,
         sat('Başlık', pk?.baslik), sat('Açıklama', pk?.aciklama), sat('Etiketler', pk?.etiketler), sat('Müzik', pk?.muzik),
         el('div', { class: 'tuslar' }, isaret)));
     };
@@ -7311,12 +7385,12 @@ body.pencere-kip main { padding: 16px; }
     const tuslar = el('div', { class: 'vd-tuslar' });
     const notlariCiz = (vv, b) => {
       v = vv;
-      durumYer.replaceChildren(...[vdRozet(v), vdYeniRozet(v), vdYayinRozet(v), vdDenetimRozet(v)].filter(Boolean));
+      durumYer.replaceChildren(...[vdRozet(v), vdYeniRozet(v), vdYayinRozet(v), vdDenetimRozet(v), vdRafRozet(v)].filter(Boolean));
       paylasimCiz(); denetimCiz();
       tuslar.replaceChildren(...[
-        v.durum !== 'onaylandi' ? el('button', { class: 'btn ana', type: 'button', onclick: () => vdNot(v.id, { tur: 'onay', metin: '' }, 'Beğendin olarak işaretlendi') }, '👍 Beğendim') : null,
+        v.durum !== 'onaylandi' ? el('button', { class: 'btn ana', type: 'button', onclick: vdKilitli(() => vdNot(v.id, { tur: 'onay', metin: '' }, 'Beğendin olarak işaretlendi')) }, '👍 Beğendim') : null,
         el('button', { class: 'btn', type: 'button', onclick: begenmedimForm }, '👎 Beğenmedim'),
-        v.durum !== 'yeni' ? tus(IK.geriAl, 'Kararı geri al', () => vdNot(v.id, { tur: 'geri-al', metin: '' }, 'Karar geri alındı')) : null].filter(Boolean));
+        v.durum !== 'yeni' ? tus(IK.geriAl, 'Kararı geri al', vdKilitli(() => vdNot(v.id, { tur: 'geri-al', metin: '' }, 'Karar geri alındı'))) : null].filter(Boolean));
       notListe.replaceChildren(...[...v.notlar].reverse().map((n) => el('li', {},
         el('b', { text: VD_TUR[n.tur] || n.tur }),
         n.sn != null ? el('span', {}, ' · ', el('span', { class: 'sn', title: 'Bu saniyeye git', text: snMetin(n.sn), onclick: () => { try { video.currentTime = n.sn; video.play?.(); } catch (_) {} } })) : null,
@@ -7358,9 +7432,9 @@ body.pencere-kip main { padding: 16px; }
           ozet ? el('p', { class: 'soluk', style: 'margin:0 0 8px;font-size:.8rem', text: ozet }) : null,
           ...vdGruplar(k, vs).map(([gad, gvs]) => el('div', {}, gad ? el('h4', { class: 'vd-seri', text: `${gad} · ${gvs.length}` }) : null,
           el('div', { class: 'vd-izgara' }, ...gvs.map((v) => tiklanir(el('div', { class: 'kucuk-kart vd-kart' },
-            MASA && VID.yerel.has(v.id) ? el('img', { class: 'vd-kucuk-resim', loading: 'lazy', src: '/api/videolar/kapak?id=' + encodeURIComponent(v.id), alt: '', onerror: (e) => e.target.remove() }) : null,
+            MASA && vdBurada(v) ? el('img', { class: 'vd-kucuk-resim', loading: 'lazy', src: '/api/videolar/kapak?id=' + encodeURIComponent(v.id), alt: '', onerror: (e) => e.target.remove() }) : null,
             el('h4', { text: v.bolum }),
-            el('div', { class: 'vd-meta' }, vdRozet(v), vdYeniRozet(v), vdYayinRozet(v), vdDenetimRozet(v)),
+            el('div', { class: 'vd-meta' }, vdRozet(v), vdYeniRozet(v), vdYayinRozet(v), vdDenetimRozet(v), vdRafRozet(v)),
             el('div', { class: 'vd-meta' }, el('span', { text: [sureMetin(v.sure), v.renderZaman ? goreli(v.renderZaman, new Date()) : '', v.notlar.length ? v.notlar.length + ' not' : ''].filter(Boolean).join(' · ') }),
               !v.onizleme && !(MASA && VID.yerel.has(v.id)) ? el('span', { title: 'Telefon önizlemesi henüz yüklenmedi', text: '· önizleme bekliyor' }) : null)),
           () => videoPencere(v, b)))))));
