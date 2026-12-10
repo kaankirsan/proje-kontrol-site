@@ -1317,7 +1317,9 @@ body.pencere-kip main { padding: 16px; }
 .vd-pay-metin { white-space: pre-wrap; font-size: .82rem; color: var(--ink2); background: var(--soft); border-radius: 8px; padding: 6px 9px; max-height: 160px; overflow: auto; overflow-wrap: anywhere; }
 .vd-pay-kapak { width: 120px; border-radius: 8px; }
 .vd-seri { margin: 10px 0 6px; font-size: .86rem; color: var(--ink2); }
-.soru.vd-pencere { width: min(980px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow: auto; }
+/* --vd-yuk: ekran klavyesi açıkken görünür alanın yüksekliği (visualViewport; videoPencere yazar) → düğmeler klavyenin arkasında kalmaz */
+.soru.vd-pencere { width: min(980px, calc(100vw - 24px)); max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow: auto; overscroll-behavior: contain; }
+.soru.vd-pencere.vd-klavye { max-height: calc(var(--vd-yuk, 100vh) - 24px); margin-top: var(--vd-ust, 12px); margin-bottom: auto; }
 .vd-ic { display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); gap: 16px; align-items: start; }
 .vd-oynatici { background: #000; border-radius: 12px; min-height: 200px; display: grid; place-items: center; color: #ccc; overflow: hidden; }
 .vd-oynatici video { width: 100%; max-height: 70vh; display: block; background: #000; }
@@ -1333,7 +1335,10 @@ body.pencere-kip main { padding: 16px; }
 .vd-form :is(textarea, input:not([type=checkbox]), select) { font: .9rem var(--sans); color: var(--ink); background: var(--soft); border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; min-width: 0; }
 .vd-form textarea { resize: vertical; min-height: 90px; }
 .vd-form .tuslar { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
-@media (max-width: 760px) { .vd-ic { grid-template-columns: minmax(0, 1fr); } .vd-oynatici video { max-height: 60vh; } }
+.vd-pencere .vd-durum { margin: 0; font-size: .82rem; color: var(--ink2); }
+.vd-pencere .vd-durum.hata { color: var(--bad); }
+.vd-pencere .vd-durum.tamam { color: var(--ok); }
+@media (max-width: 760px) { .vd-ic { grid-template-columns: minmax(0, 1fr); } .vd-oynatici video { max-height: 60vh; } .vd-form .tuslar .btn { min-height: 40px; } .vd-pencere.vd-yaziyor .vd-oynatici { min-height: 0; } .vd-pencere.vd-yaziyor .vd-oynatici video { max-height: 28vh; } }
 .denetim .liste { display: flex; flex-direction: column; gap: 10px; max-height: 56vh; overflow-y: auto; padding-right: 4px; }
 .denetim fieldset { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .denetim legend { font-size: .76rem; color: var(--muted); padding: 0 4px; }
@@ -1367,7 +1372,7 @@ body.pencere-kip main { padding: 16px; }
     </header>
     <div class="od-serit" id="odSerit" hidden role="region" aria-label="Claude oturumları: durum"></div>
     <div class="bant" id="bant" hidden role="status"></div>
-    <div class="bant" id="geriBant" hidden role="region" aria-label="Kapanmadan önce açık olan oturumlar"></div>
+    <div class="bant" id="geriBant" hidden role="region" aria-label="Kapanmadan önce açık olan oturumlar ve yarıda kalan işler"></div>
     <main id="ana" tabindex="-1"></main>
   </div>
 </div>
@@ -1702,7 +1707,7 @@ body.pencere-kip main { padding: 16px; }
     // Yeni kabuk etkinleşince sayfa güvenli olunca kendiliğinden yenilenir (arayüzün otomatik yenilemesi: yazılan metin, açık
     // pencere, kaydedilmemiş değişiklik beklenir; adres korunur). Sayfa zaten yeni kabuksa (ağdan yüklendi) yenilenmez; ilk
     // kurulumda da. Yeni servis çalışanı kendi sürümünü söyler (sw.js "kabuk-surumu"); yanıt gelmezse yeni sayılır.
-    const KABUK = 'mxfyctcg';
+    const KABUK = 'mxhlictz';
     const vardi = !!navigator.serviceWorker.controller;
     const yeniKabuk = (v) => {
       if (!v || v === KABUK) return;
@@ -3301,26 +3306,30 @@ body.pencere-kip main { padding: 16px; }
 
   // ================= GERİ YÜKLEME (bilgisayar kapanınca açık oturumlar; lib/geri-yukle.mjs) =================
   // Kaan'ın kararı: kendiliğinden açılmaz; her sekmede ince bant "Kapanmadan önce N oturum açıktı — Geri yükle / Yoksay". Çalışan
-  // Claude oturumuna, ekranı hazır olunca devam mesajı gider. Yalnızca bilgisayardaki uygulamada (telefonda bant yok).
-  const GY = { teklif: [], suruyor: false, istek: null, sonuc: null, hata: null, tazele: async () => {} };
+  // Claude oturumuna, ekranı hazır olunca devam mesajı gider. Yarıda kalan görev / incelemeler de ayrı kalem: "Geri yükle" onları
+  // kendi yollarıyla yeniden başlatır (sürdürür ya da baştan). Yalnızca bilgisayardaki uygulamada (telefonda bant yok).
+  const GY = { teklif: [], isler: [], suruyor: false, istek: null, sonuc: null, hata: null, tazele: async () => {} };
   if (MASA) {
     const GY_DURUM = { calisiyor: 'çalışıyordu', soru: 'soru bekliyordu', izin: 'izin bekliyordu', bekliyor: 'sıra sendeydi', hata: 'takılmıştı', bosta: 'boştaydı' };
     const gyAd = (x) => (x.projeAd || x.ad || x.id.slice(0, 8)) + (x.arac === 'codex' ? ' (Codex)' : '');
+    // Yarıda kalan arka plan işleri (görev şeritleri, yapay zekâyla incele) aynı bantta ayrı kalemler
+    const gyIsAd = (x) => `${x.ad || x.id} · ${x.tur === 'gorev' ? `görev "${x.baslik || x.id}"` : x.baslik || 'inceleme'}`;
+    const gySay = (l, il) => [l.length ? `${l.length} oturum` : null, ...[['gorev', 'görev'], ['inceleme', 'inceleme']].map(([t, a]) => { const k = il.filter((x) => x.tur === t).length; return k ? `${k} ${a}` : null; })].filter(Boolean).join(', ');
     const gyCiz = () => {
-      const b = $('#geriBant'), l = GY.teklif, kilit = !!GY.istek || GY.suruyor;
-      if (!l.length && !GY.sonuc && !GY.hata && !kilit) { b.hidden = true; b.replaceChildren(); return; }
+      const b = $('#geriBant'), l = GY.teklif, il = GY.isler, kilit = !!GY.istek || GY.suruyor;
+      if (!l.length && !il.length && !GY.sonuc && !GY.hata && !kilit) { b.hidden = true; b.replaceChildren(); return; }
       const kotu = !!(GY.hata || GY.sonuc?.hata);
       b.className = 'bant' + (kotu ? ' kotu' : '');
       const dugmeler = [];
       let ana, alt = null;
       if (kilit) {
-        ana = GY.istek === 'yoksay' ? 'Teklif kapatılıyor…' : `${l.length || ''} oturum açılıyor… Çalışan oturumlara Claude ekranı hazır olunca devam mesajı gider (büyük oturumlarda bir dakikayı bulabilir).`.trim();
+        ana = GY.istek === 'yoksay' ? 'Teklif kapatılıyor…' : `${gySay(l, il) || ''} geri yükleniyor…${l.length ? ' Çalışan oturumlara Claude ekranı hazır olunca devam mesajı gider (büyük oturumlarda bir dakikayı bulabilir).' : ''}`.trim();
         dugmeler.push(el('button', { class: 'btn kucuk', type: 'button', disabled: true }, 'Geri yükle'), el('button', { class: 'btn kucuk', type: 'button', disabled: true }, 'Yoksay'));
-      } else if (l.length) {
-        ana = `Kapanmadan önce ${l.length} oturum açıktı`;
-        const ilk = l.slice(0, 6).map((x) => gyAd(x) + (GY_DURUM[x.durum] ? ` · ${GY_DURUM[x.durum]}` : ''));
-        alt = ilk.join(' — ') + (l.length > 6 ? ` — +${l.length - 6}` : '') + (GY.sonuc ? ` · Son deneme: ${GY.sonuc.metin}` : '') + (GY.hata ? ` · ${GY.hata}` : '');
-        dugmeler.push(el('button', { class: 'btn kucuk', type: 'button', title: 'Hepsini kaldıkları konuşmadan uygulama içi terminalde aç', onclick: gyGeriYukle }, 'Geri yükle'),
+      } else if (l.length || il.length) {
+        ana = il.length ? `Kapanmadan önce yarıda kalanlar: ${gySay(l, il)}` : `Kapanmadan önce ${l.length} oturum açıktı`;
+        const kalem = [...l.map((x) => gyAd(x) + (GY_DURUM[x.durum] ? ` · ${GY_DURUM[x.durum]}` : '')), ...il.map(gyIsAd)];
+        alt = kalem.slice(0, 6).join(' — ') + (kalem.length > 6 ? ` — +${kalem.length - 6}` : '') + (GY.sonuc ? ` · Son deneme: ${GY.sonuc.metin}` : '') + (GY.hata ? ` · ${GY.hata}` : '');
+        dugmeler.push(el('button', { class: 'btn kucuk', type: 'button', title: il.length ? 'Oturumları kaldıkları konuşmadan uygulama içi terminalde aç, yarıda kalan görev ve incelemeleri yeniden başlat' : 'Hepsini kaldıkları konuşmadan uygulama içi terminalde aç', onclick: gyGeriYukle }, 'Geri yükle'),
           el('button', { class: 'btn kucuk', type: 'button', title: 'Bu teklifi kalıcı olarak kapat', onclick: gyYoksay }, 'Yoksay'));
       } else {
         ana = GY.sonuc ? 'Geri yükleme: ' + GY.sonuc.metin : GY.hata;
@@ -3330,14 +3339,14 @@ body.pencere-kip main { padding: 16px; }
       b.hidden = false;
     };
     GY.tazele = async () => {
-      try { const j = await api('/api/geri-yukle'); GY.teklif = Array.isArray(j.teklif) ? j.teklif : []; GY.suruyor = !!j.suruyor; if (GY.hata?.startsWith('Teklif alınamadı')) GY.hata = null; }
+      try { const j = await api('/api/geri-yukle'); GY.teklif = Array.isArray(j.teklif) ? j.teklif : []; GY.isler = Array.isArray(j.isler) ? j.isler : []; GY.suruyor = !!j.suruyor; if (GY.hata?.startsWith('Teklif alınamadı')) GY.hata = null; }
       catch (e) { if (e.durum) GY.hata = 'Teklif alınamadı: ' + e.message; else console.error('geri yükleme teklifi:', e); } // bağlantı kopukluğunu bağlantı bandı söyler
       gyCiz();
     };
     async function gyGeriYukle() {
       if (GY.istek) return;
       GY.istek = 'geri'; GY.sonuc = null; GY.hata = null; gyCiz();
-      try { const r = await api('/api/geri-yukle', { idler: GY.teklif.map((x) => x.id) }); GY.sonuc = r.ozet || { metin: 'Açılacak oturum kalmamış.', hata: 0 }; }
+      try { const r = await api('/api/geri-yukle', { idler: GY.teklif.map((x) => x.id), isler: GY.isler.map((x) => x.tur + ':' + x.id) }); GY.sonuc = r.ozet || { metin: 'Geri yüklenecek kalem kalmamış.', hata: 0 }; }
       catch (e) { GY.sonuc = { metin: 'Geri yüklenemedi: ' + e.message, hata: 1 }; }
       finally { GY.istek = null; await GY.tazele(); }
       if (GY.sonuc && !GY.sonuc.hata) bildir('Geri yükleme: ' + GY.sonuc.metin, 8000, 'tamam');
@@ -7281,9 +7290,10 @@ body.pencere-kip main { padding: 16px; }
   const notYaz = (id, not) => (MASA ? api('/api/videolar/not', { id, ...not }) : PK?.videoNotYaz ? PK.videoNotYaz(id, not) : Promise.reject(new Error('Bu görünümde yazılamaz.')));
   /** Düğme işleyicisi: istek sürerken düğme kilitli (çift dokunuşta çift not gitmesin) */
   const vdKilitli = (fn) => async (e) => { const b = e?.currentTarget; if (b?.disabled) return; if (b) b.disabled = true; try { await fn(); } finally { if (b) b.disabled = false; } };
-  async function vdNot(id, not, mesaj) {
-    try { await notYaz(id, not); bildir(mesaj, 3200, 'tamam'); VID.onbellek = null; VID.tazele(); return true; }
-    catch (e) { bildir('Kaydedilemedi: ' + e.message, 8000, 'hata'); return false; }
+  /** durumYaz (isteğe bağlı): sonucu formun içine de yazar; açık modal pencere bildirimleri (#bildirimler) örter */
+  async function vdNot(id, not, mesaj, durumYaz) {
+    try { await notYaz(id, not); bildir(mesaj, 3200, 'tamam'); durumYaz?.(mesaj, 'tamam'); VID.onbellek = null; VID.tazele(); return true; }
+    catch (e) { bildir('Kaydedilemedi: ' + e.message, 8000, 'hata'); durumYaz?.('Kaydedilemedi: ' + e.message, 'hata'); return false; }
   }
   const vdRozet = (v) => el('span', { class: 'rozet vd-' + v.durum, text: VD_DURUM[v.durum] || v.durum });
   const tarihKisa = (z) => { const d = new Date(z); return Number.isNaN(+d) ? '' : d.toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); };
@@ -7346,21 +7356,65 @@ body.pencere-kip main { padding: 16px; }
       video.addEventListener('timeupdate', () => { et.textContent = `Videonun şu anki saniyesine bağla (${snMetin(anlik() || 0)})`; });
       return { sn, satir: el('label', { class: 'yan' }, sn, et), deger: () => (sn.checked && video.currentTime > 0 ? anlik() : null) };
     };
-    // Beğenmedim: ne beğenilmediği yazılır, kanal oturumuna düzeltme işi olarak gider
-    const begenmedimForm = () => {
-      const ta = el('textarea', { maxlength: '2000', placeholder: 'Ne beğenmedin? (ör. altyazı yüzü kapatıyor, müzik çok yüksek)' });
-      const s0 = snKutu(true);
-      const ok = el('button', { class: 'btn ana', type: 'button', text: 'Düzeltmeye gönder' });
-      ok.addEventListener('click', async () => { const m = ta.value.trim(); if (!m) { ta.focus(); return bildir('Ne beğenmediğini yaz.', 3000, 'uyari'); } ok.disabled = true; if (await vdNot(v.id, { tur: 'duzeltme', metin: m, sn: s0.deger() }, 'Gönderildi: kanal oturumu düzeltecek')) panel.replaceChildren(); else ok.disabled = false; });
-      panel.replaceChildren(el('div', { class: 'vd-form' }, el('b', { text: 'Beğenmedim' }), ta, s0.satir,
-        el('div', { class: 'tuslar' }, el('button', { class: 'btn', type: 'button', text: 'Vazgeç', onclick: () => panel.replaceChildren() }), ok)));
-      ta.focus();
+    // Durum satırı: sonuç / hata pencerenin içinde görünür (modal pencere #bildirimler'i örter, telefonda bildirim hiç görünmezdi)
+    const durumSatir = () => {
+      const p = el('p', { class: 'vd-durum', role: 'status', hidden: true }); let z = null;
+      const yaz = (m, ton = '') => { clearTimeout(z); p.textContent = m || ''; p.className = 'vd-durum' + (ton ? ' ' + ton : ''); p.hidden = !m; if (m && ton !== 'hata') z = setTimeout(() => { p.hidden = true; }, 6000); };
+      return { p, yaz };
     };
-    // Not kutusu: hep görünür, altında "Notu kaydet"
+    const ustDurum = durumSatir();
+    // Telefon: ekran klavyesi açılınca yazılan formun düğmeleri görünür kalsın. Klavye yalnız görünür alanı (visualViewport)
+    // küçültür (vh / dvh değişmez); pencere o alana sığdırılır, form (textarea + düğme satırı) pencere içinde görünür alana kaydırılır.
+    const yaziyorGuncelle = () => { const a = document.activeElement; d.classList.toggle('vd-yaziyor', !!panel.firstChild || !!notTa.value.trim() || (a?.tagName === 'TEXTAREA' && d.contains(a))); };
+    const goster = (n) => requestAnimationFrame(() => { const f = n?.closest?.('.vd-form'); if (!f?.isConnected) return; n.scrollIntoView({ block: 'nearest' }); f.querySelector('.tuslar')?.scrollIntoView({ block: 'nearest' }); });
+    const vv = window.visualViewport;
+    const uyumla = (kaydir) => {
+      const klavye = !!vv && Math.abs((vv.scale || 1) - 1) < 0.01 && innerHeight - vv.height > 120;
+      d.classList.toggle('vd-klavye', klavye);
+      if (klavye) { d.style.setProperty('--vd-yuk', Math.round(vv.height) + 'px'); d.style.setProperty('--vd-ust', Math.round(vv.offsetTop + 12) + 'px'); }
+      else { d.style.removeProperty('--vd-yuk'); d.style.removeProperty('--vd-ust'); }
+      const a = document.activeElement;
+      if (kaydir && a?.tagName === 'TEXTAREA' && d.contains(a)) goster(a);
+    };
+    const vvBoyut = () => uyumla(true), vvKaydir = () => uyumla(false);
+    vv?.addEventListener('resize', vvBoyut); vv?.addEventListener('scroll', vvKaydir);
+    d.addEventListener('focusin', (e) => {
+      if (e.target?.tagName !== 'TEXTAREA') return;
+      yaziyorGuncelle(); uyumla(false); goster(e.target);
+      setTimeout(() => { if (document.activeElement === e.target) goster(e.target); }, 450); // visualViewport'u olmayan tarayıcı: klavye açıldıktan sonra
+    });
+    d.addEventListener('focusout', () => setTimeout(yaziyorGuncelle, 250));
+    // Beğenmedim: ne beğenilmediği yazılır (zorunlu), "Kaydet" ile kanal oturumuna düzeltme işi olarak gider.
+    // Düğme satırı textarea'nın hemen altında: klavye açıkken textarea görünürken düğmeler de görünür. Enter yeni satırdır.
+    const begenmedimForm = () => {
+      const acik = panel.querySelector('textarea'); if (acik) { acik.focus(); return; } // açık formu (yazılanı) silme
+      const ta = el('textarea', { maxlength: '2000', placeholder: 'Ne beğenmedin? (ör. altyazı yüzü kapatıyor, müzik çok yüksek)' });
+      const s0 = snKutu(true), dz = durumSatir();
+      const vazgec = el('button', { class: 'btn', type: 'button', text: 'Vazgeç', onclick: () => { panel.replaceChildren(); yaziyorGuncelle(); uyumla(false); } });
+      const ok = el('button', { class: 'btn ana', type: 'button', text: 'Kaydet' });
+      ok.addEventListener('click', async () => {
+        if (ok.disabled) return;
+        const m = ta.value.trim();
+        if (!m) { dz.yaz('Önce ne beğenmediğini yaz; video sebep kaydedilince Beğenmedim olur.', 'hata'); ta.focus(); return bildir('Ne beğenmediğini yaz.', 3000, 'uyari'); }
+        ok.disabled = vazgec.disabled = true; ok.textContent = 'Kaydediliyor…'; dz.yaz('');
+        if (await vdNot(v.id, { tur: 'duzeltme', metin: m, sn: s0.deger() }, 'Gönderildi: kanal oturumu düzeltecek', (y, ton) => (ton === 'hata' ? dz : ustDurum).yaz(y, ton))) { panel.replaceChildren(); yaziyorGuncelle(); }
+        else { ok.disabled = vazgec.disabled = false; ok.textContent = 'Kaydet'; goster(ok); }
+      });
+      panel.replaceChildren(el('div', { class: 'vd-form' }, el('b', { text: 'Beğenmedim' }), ta, el('div', { class: 'tuslar' }, vazgec, ok), dz.p, s0.satir));
+      yaziyorGuncelle(); ta.focus(); goster(ta);
+    };
+    // Not kutusu: hep görünür; "Notu kaydet" textarea'nın hemen altında (Beğenmedim formuyla aynı nedenle)
     const notTa = el('textarea', { maxlength: '2000', placeholder: 'Notunu yaz… (kanalın oturumuna iletilir)' });
-    const notSn = snKutu(false);
+    const notSn = snKutu(false), notDurum = durumSatir();
     const notOk = el('button', { class: 'btn ana', type: 'button', text: 'Notu kaydet' });
-    notOk.addEventListener('click', async () => { const m = notTa.value.trim(); if (!m) { notTa.focus(); return bildir('Önce notu yaz.', 3000, 'uyari'); } notOk.disabled = true; if (await vdNot(v.id, { tur: 'not', metin: m, sn: notSn.deger() }, 'Not kaydedildi')) notTa.value = ''; notOk.disabled = false; });
+    notOk.addEventListener('click', async () => {
+      if (notOk.disabled) return;
+      const m = notTa.value.trim();
+      if (!m) { notDurum.yaz('Önce notu yaz.', 'hata'); notTa.focus(); return bildir('Önce notu yaz.', 3000, 'uyari'); }
+      notOk.disabled = true; notOk.textContent = 'Kaydediliyor…'; notDurum.yaz('');
+      if (await vdNot(v.id, { tur: 'not', metin: m, sn: notSn.deger() }, 'Not kaydedildi', notDurum.yaz)) notTa.value = '';
+      notOk.disabled = false; notOk.textContent = 'Notu kaydet'; yaziyorGuncelle();
+    });
     // Paylaşım: kanalın paylaşılacaklar klasöründeki açıklama / etiket / müzik / kapak + yayın durumu
     const paylasimYer = el('div', {});
     const paylasimCiz = () => {
@@ -7381,16 +7435,16 @@ body.pencere-kip main { padding: 16px; }
       denetimYer.replaceChildren(...(u.length ? [el('div', { class: 'vd-form' }, el('b', { text: 'Görüntü denetimi uyarıları' }),
         el('ul', { class: 'vd-notlar' }, ...u.map((x) => el('li', {}, el('span', { class: 'sn', title: 'Bu saniyeye git', text: snMetin(x.bas), onclick: () => { try { video.currentTime = x.bas; video.play?.(); } catch (_) {} } }), ' · ', x.mesaj))))] : []));
     };
-    const notKutu = el('div', { class: 'vd-form' }, el('b', { text: 'Not' }), notTa, el('div', { class: 'tuslar', style: 'justify-content:space-between;align-items:center' }, notSn.satir, notOk));
+    const notKutu = el('div', { class: 'vd-form' }, el('b', { text: 'Not' }), notTa, el('div', { class: 'tuslar' }, notOk), notDurum.p, notSn.satir);
     const tuslar = el('div', { class: 'vd-tuslar' });
     const notlariCiz = (vv, b) => {
       v = vv;
       durumYer.replaceChildren(...[vdRozet(v), vdYeniRozet(v), vdYayinRozet(v), vdDenetimRozet(v), vdRafRozet(v)].filter(Boolean));
       paylasimCiz(); denetimCiz();
       tuslar.replaceChildren(...[
-        v.durum !== 'onaylandi' ? el('button', { class: 'btn ana', type: 'button', onclick: vdKilitli(() => vdNot(v.id, { tur: 'onay', metin: '' }, 'Beğendin olarak işaretlendi')) }, '👍 Beğendim') : null,
+        v.durum !== 'onaylandi' ? el('button', { class: 'btn ana', type: 'button', onclick: vdKilitli(() => vdNot(v.id, { tur: 'onay', metin: '' }, 'Beğendin olarak işaretlendi', ustDurum.yaz)) }, '👍 Beğendim') : null,
         el('button', { class: 'btn', type: 'button', onclick: begenmedimForm }, '👎 Beğenmedim'),
-        v.durum !== 'yeni' ? tus(IK.geriAl, 'Kararı geri al', vdKilitli(() => vdNot(v.id, { tur: 'geri-al', metin: '' }, 'Karar geri alındı'))) : null].filter(Boolean));
+        v.durum !== 'yeni' ? tus(IK.geriAl, 'Kararı geri al', vdKilitli(() => vdNot(v.id, { tur: 'geri-al', metin: '' }, 'Karar geri alındı', ustDurum.yaz))) : null].filter(Boolean));
       notListe.replaceChildren(...[...v.notlar].reverse().map((n) => el('li', {},
         el('b', { text: VD_TUR[n.tur] || n.tur }),
         n.sn != null ? el('span', {}, ' · ', el('span', { class: 'sn', title: 'Bu saniyeye git', text: snMetin(n.sn), onclick: () => { try { video.currentTime = n.sn; video.play?.(); } catch (_) {} } })) : null,
@@ -7400,13 +7454,13 @@ body.pencere-kip main { padding: 16px; }
       if (!v.notlar.length) notListe.replaceChildren(el('li', { class: 'soluk', text: 'Henüz bir şey yok.' }));
     };
     notlariCiz(v0, b0);
-    d.append(el('div', { class: 'vd-ic' }, oyn, el('div', { class: 'vd-sag' }, baslik, durumYer, tuslar, panel,
+    d.append(el('div', { class: 'vd-ic' }, oyn, el('div', { class: 'vd-sag' }, baslik, durumYer, tuslar, ustDurum.p, panel,
       denetimYer, notKutu, paylasimYer,
       el('div', {}, el('b', { style: 'font-size:.85rem', text: 'Geçmiş' }), el('p', { class: 'soluk', style: 'margin:2px 0 6px;font-size:.74rem', text: 'Beğenmedim ve notlar kanalın Claude oturumuna iş olarak gider; oturum bir sonraki açılışında görür.' }), notListe),
       el('div', { class: 'tuslar', style: 'display:flex;justify-content:flex-end' }, vz))));
     document.body.append(d);
     VID.pencere = { id: v0.id, notlariCiz, kapat: () => d.close() };
-    d.addEventListener('close', () => { try { video.pause(); video.removeAttribute('src'); video.load(); } catch (_) {} if (blobUrl) URL.revokeObjectURL(blobUrl); d.remove(); if (VID.pencere?.id === v0.id) VID.pencere = null; });
+    d.addEventListener('close', () => { vv?.removeEventListener('resize', vvBoyut); vv?.removeEventListener('scroll', vvKaydir); try { video.pause(); video.removeAttribute('src'); video.load(); } catch (_) {} if (blobUrl) URL.revokeObjectURL(blobUrl); d.remove(); if (VID.pencere?.id === v0.id) VID.pencere = null; });
     d.showModal();
   }
 
