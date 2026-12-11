@@ -1227,6 +1227,38 @@ a.ds-konu:hover h4, a.ds-konu:focus-visible h4 { text-decoration: underline; }
 .trm-bos { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 20px; overflow: auto; background: var(--panel); }
 .trm-hizli { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 8px; }
 @media (max-width: 720px) { .trm { height: max(320px, calc(100dvh - 250px)); } .trm-bilgi { display: none; } }
+/* Tuval: bütün oturumlar tek ekranda, canlı ve yazılabilir (Sekmeler / Tuval geçişi, yalnızca bilgisayarda). Kutu çerçevesi oturum
+   durumunun rengi (üst şeritteki çiplerle aynı --od / data-durum; soru / izin yanıp söner); odaklı kutu ayrıca gölge + başlık vurgusu */
+.trm-gorunum { flex: none; align-self: center; margin-bottom: 4px; }
+.trm-gorunum button { padding: 4px 8px; }
+.trm-tv-yaz { display: flex; align-items: center; gap: 8px; padding: 6px 8px; background: var(--panel2); border-bottom: 1px solid var(--line); }
+.trm-tv-yaz input { flex: 1; min-width: 0; font: .86rem var(--mono); color: var(--ink); background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+.trm-tv-yaz input:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent); }
+.trm-tv-yaz small { color: var(--muted); font-size: .76rem; white-space: nowrap; }
+.trm-tuval { position: relative; flex: 1; min-height: 0; }
+.trm-izgara { position: absolute; inset: 0; display: grid; gap: 6px; padding: 6px; overflow: auto; }
+.trm-izgara.buyutuldu { overflow: hidden; }
+.trm-kutu { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; border: 2px solid var(--od); border-radius: 10px; background: var(--trm-bg); overflow: hidden; }
+:where(.trm-kutu) { --od: var(--muted); } /* boşta; diğer durumların rengi [data-durum] kurallarından (özgüllük 0: onları ezmez) */
+.trm-kutu:not([data-durum]) { --od: var(--line2); } /* kabuk ya da durumu bilinmeyen oturum */
+.trm-kutu[data-durum="soru"], .trm-kutu[data-durum="izin"] { animation: trm-kutu-yanip 1s steps(2, jump-none) infinite; }
+@keyframes trm-kutu-yanip { 0% { border-color: var(--od); } 100% { border-color: color-mix(in srgb, var(--od) 18%, var(--line)); } }
+.trm-kutu.odak { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent), var(--shadow); }
+.trm-kutu.buyuk { position: absolute; inset: 6px; z-index: 8; }
+.trm-kutu.surukle { opacity: .45; }
+.trm-kutu.birak-hedef { outline: 2px dashed var(--accent); outline-offset: -6px; }
+.trm-kutu-bas { display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 2px 4px 2px 8px; background: var(--panel2); border-bottom: 1px solid var(--line); color: var(--muted); font: 550 .78rem var(--sans); white-space: nowrap; cursor: grab; user-select: none; }
+.trm-kutu.odak .trm-kutu-bas { background: color-mix(in srgb, var(--accent) 12%, var(--panel2)); color: var(--ink2); }
+.trm-kutu-bas b { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink); font-weight: 650; }
+.trm-kutu-bas .alt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.trm-kutu-bas input { flex: none; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.trm-kutu-bas .od-nokta { width: 8px; height: 8px; }
+.trm-kutu:not([data-durum]) .od-nokta { background: var(--s-bitti); }
+.trm-kutu.bitti .trm-kutu-bas b { color: var(--muted); }
+.trm-kutu-govde { position: relative; flex: 1; min-height: 0; }
+.trm-kutu-govde > .trm-kap { inset: 4px 2px 2px 6px; }
+.trm-tv-not { position: absolute; left: 50%; top: 12px; z-index: 9; width: min(560px, calc(100% - 24px)); transform: translateX(-50%); box-shadow: var(--shadow); }
+@media (prefers-reduced-motion: reduce) { .trm-kutu { animation: none !important; } }
 /* === /Faz 3 · Terminal === */
 /* === Faz 4.4 · Görevler === (proje sayfası → Görevler: paralel ajan şeritleri) */
 .gorev-form { display: flex; flex-direction: column; gap: 10px; }
@@ -1707,7 +1739,7 @@ body.pencere-kip main { padding: 16px; }
     // Yeni kabuk etkinleşince sayfa güvenli olunca kendiliğinden yenilenir (arayüzün otomatik yenilemesi: yazılan metin, açık
     // pencere, kaydedilmemiş değişiklik beklenir; adres korunur). Sayfa zaten yeni kabuksa (ağdan yüklendi) yenilenmez; ilk
     // kurulumda da. Yeni servis çalışanı kendi sürümünü söyler (sw.js "kabuk-surumu"); yanıt gelmezse yeni sayılır.
-    const KABUK = 'mxhlictz';
+    const KABUK = 'mxjn5ui8';
     const vardi = !!navigator.serviceWorker.controller;
     const yeniKabuk = (v) => {
       if (!v || v === KABUK) return;
@@ -1804,6 +1836,8 @@ body.pencere-kip main { padding: 16px; }
     gunSonu: '<path d="M12 16V4m0 0-4 4m4-4 4 4"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>',
     zil: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
     terminal: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/>', // === Faz 3 · Terminal ===
+    buyut: '<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>', // Terminal · Tuval: kutuyu büyüt
+    kucult: '<path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/>',
     beyin: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.1V16h5v-.1c0-.8.4-1.6 1.1-2.1A6 6 0 0 0 12 3z"/>', // === Faz 5 · Beyin ===
     video: '<rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 10 5-3v10l-5-3"/>', // Videolar
   };
@@ -3124,6 +3158,7 @@ body.pencere-kip main { padding: 16px; }
   }
   try { const ro = new ResizeObserver(odYukseklik); setTimeout(() => { for (const x of [$('#ust'), $('#odSerit')]) if (x) ro.observe(x); odYukseklik(); }, 0); } catch (_) { addEventListener('resize', odYukseklik); }
   function odCiz() {
+    if (MASA) trmTvBasliklar(); // Terminal · Tuval: kutu çerçeveleri şeritteki durumlarla (OD.liste) aynı renkte
     const s = $('#odSerit'); if (!s) return;
     const l = OD.liste, kotalar = MOBIL ? odKotaCipleri() : [];
     if (!l.length && !kotalar.length) { s.hidden = true; s.replaceChildren(); odYukseklik(); return; }
@@ -6694,7 +6729,8 @@ body.pencere-kip main { padding: 16px; }
   // geri takılır (xterm örnekleri ve ekran içerikleri kaybolmaz). Tarayıcı sunucu başına 6 bağlantıya izin verdiği için aynı anda
   // yalnızca görünen sekmenin çıktı akışı açıktır; sekmeye dönünce kaldığı konumdan sürer. Girdi sırayla gider (uçuşta tek istek;
   // arada yazılanlar birleşir). Diğer bölümler terminalAc({ dizin, komut, argumanlar, ad }) ile sekme açar.
-  const TRM = { kok: null, cubuk: null, sahne: null, bos: null, liste: [], komutlar: null, destek: null, winPty: null, hata: null, yukHata: null, etkin: yerelOku('pk-terminal-etkin', '') || null, xt: new Map(), akis: null, yukle: null, odakla: false };
+  const TRM = { kok: null, cubuk: null, sahne: null, bos: null, liste: [], komutlar: null, destek: null, winPty: null, hata: null, yukHata: null, etkin: yerelOku('pk-terminal-etkin', '') || null, xt: new Map(), akis: null, yukle: null, odakla: false,
+    kip: yerelOku('pk-terminal-gorunum', 'sekme') === 'tuval' ? 'tuval' : 'sekme', tv: null, tuval: null, tvYaz: null }; // kip: Sekmeler / Tuval (Terminal · Tuval)
   const TRM_RENK = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white', 'brightBlack', 'brightRed', 'brightGreen', 'brightYellow', 'brightBlue', 'brightMagenta', 'brightCyan', 'brightWhite'];
   const TRM_YZ = new Set(['claude', 'codex', 'agy']);
   function trmTema() {
@@ -6733,16 +6769,17 @@ body.pencere-kip main { padding: 16px; }
     TRM.cubuk = el('div', { class: 'trm-cubuk' });
     TRM.bos = el('div', { class: 'trm-bos' });
     TRM.sahne = el('div', { class: 'trm-sahne' }, TRM.bos);
-    TRM.kok = el('div', { class: 'trm' }, TRM.cubuk, TRM.sahne);
+    trmTvKur(); // Terminal · Tuval: TRM.tvYaz (Seçililere yaz çubuğu, bir kez kurulur: yazılan kaybolmasın) ve TRM.tuval
+    TRM.kok = el('div', { class: 'trm' }, TRM.cubuk, TRM.tvYaz, TRM.sahne, TRM.tuval);
     let raf = 0;
-    new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { const x = TRM.xt.get(TRM.etkin); if (x) trmSigdir(x); }); }).observe(TRM.sahne);
+    new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { const x = TRM.kip === 'sekme' ? TRM.xt.get(TRM.etkin) : null; if (x) trmSigdir(x); }); }).observe(TRM.sahne);
     const temaYenile = () => { const t = trmTema(); for (const x of TRM.xt.values()) x.term.options.theme = t; };
     new MutationObserver(temaYenile).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', temaYenile); } catch (_) {}
     document.addEventListener('click', (e) => { for (const d of document.querySelectorAll('.trm-yeni[open]')) if (!d.contains(e.target)) d.open = false; });
     // Terminal görünümünden çıkınca akış kapanır (bağlantı boşa durmaz); dönünce kaldığı konumdan sürer ve terminal odak alır
     // (canlı güncellemeyle yeniden çizimde odak çalınmaz)
-    addEventListener('hashchange', () => { if (rota.ad !== 'terminal') trmAkisKapat(); else TRM.odakla = true; });
+    addEventListener('hashchange', () => { if (rota.ad !== 'terminal') { trmAkisKapat(); trmTvAkisKapat(); } else TRM.odakla = true; });
     TRM.odakla = true; // ilk açılışta da (bu dinleyici o geçişten sonra kuruldu)
     trmCubukCiz(); trmBosCiz();
   }
@@ -6763,11 +6800,23 @@ body.pencere-kip main { padding: 16px; }
     if (i < 0) return;
     const degisti = TRM.liste[i].durum !== oz.durum || TRM.liste[i].ad !== oz.ad;
     TRM.liste[i] = oz;
-    if (degisti) trmCubukCiz();
+    if (degisti) { trmCubukCiz(); trmTvBasliklar(); trmTvYazDurum(); }
   }
   function trmCubukCiz() {
     if (!TRM.cubuk) return;
     const l = TRM.liste;
+    // === Terminal · Tuval === görünüm geçişi (iki durumlu); tuvalde sekme şeridi yerine oturum sayısı
+    const gorunumSec = el('div', { class: 'secici trm-gorunum', role: 'group', 'aria-label': 'Terminal görünümü' },
+      el('button', { type: 'button', 'aria-pressed': String(TRM.kip === 'sekme'), title: 'Sekmeler: bir anda tek oturum', onclick: () => trmKipDegistir('sekme') }, svg(IK.terminal, 'ikon k'), 'Sekmeler'),
+      el('button', { type: 'button', 'aria-pressed': String(TRM.kip === 'tuval'), title: 'Tuval: bütün oturumlar tek ekranda yan yana, canlı ve yazılabilir', onclick: () => trmKipDegistir('tuval') }, svg(IK.izgara, 'ikon k'), 'Tuval'));
+    const yeni = el('details', { class: 'trm-yeni' });
+    yeni.append(el('summary', { class: 'btn kucuk hayalet', title: 'Yeni terminal sekmesi' }, svg(IK.arti, 'ikon k'), 'Yeni'),
+      el('div', { class: 'trm-menu', role: 'menu' }, ...trmKomutlar().map((k) => el('button', { type: 'button', role: 'menuitem', disabled: !k.var, title: k.var ? null : `${k.ad} bu bilgisayarda kurulu değil`, onclick: () => { yeni.open = false; terminalAc({ komut: k.komut }); } }, svg(TRM_YZ.has(k.komut) ? IK.yz : IK.terminal, 'ikon k'), el('span', { text: k.ad }), k.var ? null : el('small', { text: 'kurulu değil' })))));
+    if (TRM.kip === 'tuval') {
+      const canli = l.filter((o) => o.durum === 'calisiyor').length;
+      TRM.cubuk.replaceChildren(yeni, el('span', { class: 'trm-bilgi', text: l.length ? `${l.length} oturum${canli !== l.length ? ` · ${canli} çalışıyor` : ''} · başlıktan sürükleyip sırala` : '' }), gorunumSec);
+      return;
+    }
     const sekmeler = l.map((o, i) => {
       const sec = o.id === TRM.etkin;
       const ton = o.durum === 'calisiyor' ? 'canli' : o.cikisKodu ? 'kotu' : '';
@@ -6785,14 +6834,11 @@ body.pencere-kip main { padding: 16px; }
       });
       return s;
     });
-    const yeni = el('details', { class: 'trm-yeni' });
-    yeni.append(el('summary', { class: 'btn kucuk hayalet', title: 'Yeni terminal sekmesi' }, svg(IK.arti, 'ikon k'), 'Yeni'),
-      el('div', { class: 'trm-menu', role: 'menu' }, ...trmKomutlar().map((k) => el('button', { type: 'button', role: 'menuitem', disabled: !k.var, title: k.var ? null : `${k.ad} bu bilgisayarda kurulu değil`, onclick: () => { yeni.open = false; terminalAc({ komut: k.komut }); } }, svg(TRM_YZ.has(k.komut) ? IK.yz : IK.terminal, 'ikon k'), el('span', { text: k.ad }), k.var ? null : el('small', { text: 'kurulu değil' })))));
     const o = trmOzet(TRM.etkin);
     const yol = o ? (o.dizin.length > 64 ? '…' + o.dizin.slice(-63) : o.dizin) : '';
     // === Oturumu kapat === açık sekmenin oturumunu kapatan görünür düğme (sekmedeki × ile aynı; çalışıyorsa önce sorar)
     const kapatDugme = o && o.durum === 'calisiyor' ? el('button', { class: 'btn kucuk hayalet', type: 'button', title: `“${o.ad}” oturumunu kapatır (önce sorulur; yapay zekâ sekmesinde önce iş durdurulur)`, onclick: () => trmKapat(o.id) }, svg(IK.kapat, 'ikon k'), 'Oturumu kapat') : null;
-    TRM.cubuk.replaceChildren(...[el('div', { class: 'trm-sekmeler', role: 'tablist', 'aria-label': 'Terminal oturumları' }, ...sekmeler), yeni, kapatDugme, o ? el('span', { class: 'trm-bilgi', title: o.dizin, text: yol }) : null].filter(Boolean));
+    TRM.cubuk.replaceChildren(...[el('div', { class: 'trm-sekmeler', role: 'tablist', 'aria-label': 'Terminal oturumları' }, ...sekmeler), yeni, kapatDugme, el('span', { class: 'trm-bilgi', title: o?.dizin || null, text: yol }), gorunumSec].filter(Boolean));
   }
   function trmBosCiz() {
     if (!TRM.bos) return;
@@ -6805,6 +6851,9 @@ body.pencere-kip main { padding: 16px; }
       hazir ? el('div', { class: 'trm-hizli' }, ...trmKomutlar().filter((k) => k.var).map((k) => el('button', { class: 'btn kucuk' + (k.komut === 'kabuk' ? ' ana' : ''), type: 'button', onclick: () => terminalAc({ komut: k.komut }) }, svg(TRM_YZ.has(k.komut) ? IK.yz : IK.terminal, 'ikon k'), k.ad))) : null));
     TRM.bos.replaceChildren(...parca);
     TRM.bos.hidden = !parca.length || (!!trmOzet(TRM.etkin) && !TRM.yukHata && !TRM.hata);
+    // Tuval: oturum varsa sahnenin yerine ızgara (oturum yoksa / xterm yüklenemediyse sahnedeki boş durum ve hatalar görünür)
+    const tuval = TRM.kip === 'tuval' && TRM.liste.length > 0 && !TRM.yukHata;
+    if (TRM.tuval) { TRM.tuval.hidden = !tuval; TRM.tvYaz.hidden = !tuval; TRM.sahne.hidden = tuval; }
   }
   /** Oturumun xterm örneği (bir kez oluşur; sahneye takılı kalır, yalnızca görünürlüğü değişir) */
   function trmXt(o) {
@@ -6902,6 +6951,7 @@ body.pencere-kip main { padding: 16px; }
   }
   /** Sekmeyi gösterir: xterm ilk kez açılır (görünürken: ölçü alır), sığdırılır, akış bağlanır */
   async function trmGoster(id, { odak = true } = {}) {
+    if (TRM.kip === 'tuval') { if (id && id !== TRM.etkin) { TRM.etkin = id; yerelYaz('pk-terminal-etkin', id); } return trmTvGoster(id, { odak }); } // === Terminal · Tuval ===
     if (id !== TRM.etkin) { TRM.etkin = id; yerelYaz('pk-terminal-etkin', id || ''); trmCubukCiz(); }
     for (const [i, x] of TRM.xt) x.kap.hidden = i !== id;
     trmBosCiz();
@@ -6922,6 +6972,7 @@ body.pencere-kip main { padding: 16px; }
     clearTimeout(x.boyutZ);
     try { x.term.dispose(); } catch (_) {}
     x.kap.remove(); TRM.xt.delete(id);
+    trmTvKutuSil(id); // tuval kutusu; çoklu akış bir sonraki çizimde kalan oturumlarla yeniden açılır
   }
   async function trmKapat(id) {
     const o = trmOzet(id); if (!o) return;
@@ -6964,6 +7015,270 @@ body.pencere-kip main { padding: 16px; }
     TRM.etkin = o.id; TRM.odakla = true; yerelYaz('pk-terminal-etkin', o.id);
     if (rota.ad !== 'terminal') git('#terminal'); else { trmCubukCiz(); trmGoster(o.id); }
     return o;
+  }
+  // === Terminal · Tuval === Bütün oturumlar tek ekranda yan yana, canlı ve yazılabilir (Kaan, 10.12.2026). Sekme görünümüyle
+  // AYNI xterm örnekleri (TRM.xt) kullanılır: kapları ızgara kutularına taşınır, dönünce sahneye geri gelir (geçmiş, kaydırma,
+  // konum korunur; WebGL bağlamı iki katına çıkmaz). Akış tek bağlantıda (/api/terminal/akis-coklu): oturum başına bir SSE,
+  // /api/olaylar ile birlikte tarayıcının aynı kökene 6 bağlantı sınırını 5-6 oturumda doldururdu. Boyut: her kutu kendi ölçüsüne
+  // sığar ve pty'yi o boyuta getirir (onResize → /boyut 120 ms bekletmeli; son boyutlandıran kazanır); sekmelere dönünce etkin
+  // sekme sahneye yeniden sığar. Sıra (sürükle-bırak) oturum kimliğiyle hatırlanır; seçim (Seçililere yaz) hatırlanmaz.
+  const TV_SIRA = 'pk-terminal-tuval-sira';
+  function trmTvKur() {
+    let sira = [];
+    try { const s = JSON.parse(yerelOku(TV_SIRA, '[]')); if (Array.isArray(s)) sira = s.filter((x) => typeof x === 'string'); } catch (_) {}
+    const tv = TRM.tv = { kutular: new Map(), sira, secili: new Set(), buyuk: null, odak: null, es: null, esAnahtar: '', esZ: null, hataSay: 0, eski: false, gonderiyor: false, kaydirma: 0, surukle: null, sigZ: null };
+    tv.girdi = el('input', { type: 'text', placeholder: 'Seçili oturumlara gönderilecek mesaj… (Enter: gönder)', 'aria-label': 'Seçili oturumlara gönderilecek mesaj', autocomplete: 'off', spellcheck: 'false' });
+    // Sayfa kısayolları ("/", Ctrl K) bu kutuda çalışmaz; Enter gönderir
+    tv.girdi.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); trmTvGonder(); } });
+    tv.girdi.addEventListener('input', trmTvYazDurum);
+    tv.gonder = el('button', { class: 'btn kucuk ana', type: 'button', onclick: trmTvGonder }, 'Gönder');
+    tv.bilgi = el('small', { 'aria-live': 'polite' });
+    const secimHepsi = (hepsi) => { tv.secili.clear(); if (hepsi) for (const i of tv.sira) if (trmOzet(i)?.durum === 'calisiyor') tv.secili.add(i); trmTvBasliklar(); trmTvYazDurum(); };
+    TRM.tvYaz = el('div', { class: 'trm-tv-yaz', hidden: true },
+      el('button', { class: 'btn kucuk hayalet', type: 'button', title: 'Çalışan bütün oturumları seç', onclick: () => secimHepsi(true) }, 'Tümünü seç'),
+      el('button', { class: 'btn kucuk hayalet', type: 'button', title: 'Seçimi kaldır', onclick: () => secimHepsi(false) }, 'Hiçbiri'),
+      tv.girdi, tv.bilgi, tv.gonder);
+    tv.izgara = el('div', { class: 'trm-izgara' });
+    tv.not = el('div', { class: 'trm-tv-not', hidden: true });
+    TRM.tuval = el('div', { class: 'trm-tuval', hidden: true }, tv.izgara, tv.not);
+    // Pencere / kutu boyutu değişince: sütun sayısı ve xterm'ler yeniden sığar (sürüklerken her karede değil, durulunca)
+    tv.ro = new ResizeObserver(() => { clearTimeout(tv.sigZ); tv.sigZ = setTimeout(() => { trmTvIzgara(); trmTvSigdir(); }, 80); });
+    tv.ro.observe(tv.izgara);
+    trmTvYazDurum();
+  }
+  const trmTvSigdir = () => { if (TRM.kip === 'tuval') for (const i of TRM.tv.sira) trmSigdir(TRM.xt.get(i)); };
+  /** Görünüm geçişi (Sekmeler / Tuval); seçim bu bilgisayarda hatırlanır */
+  function trmKipDegistir(kip) {
+    if (kip === TRM.kip || !TRM.kok) return;
+    TRM.kip = kip; yerelYaz('pk-terminal-gorunum', kip);
+    if (kip === 'tuval') trmAkisKapat();
+    else trmTvBirak();
+    trmCubukCiz(); trmBosCiz();
+    TRM.odakla = true;
+    trmGoster(TRM.etkin);
+  }
+  /** Tuvalden çıkış: akış kapanır, kaplar sahneye döner, kutular ve gözlemciler bırakılır (xterm örnekleri sekmelerde sürer) */
+  function trmTvBirak() {
+    const tv = TRM.tv; if (!tv) return;
+    trmTvAkisKapat();
+    if (tv.eski) trmAkisKapat();
+    for (const x of TRM.xt.values()) if (x.kap.parentNode !== TRM.sahne) TRM.sahne.append(x.kap);
+    for (const k of tv.kutular.values()) { tv.ro.unobserve(k.govde); k.kutu.remove(); }
+    tv.kutular.clear(); tv.buyuk = null; tv.odak = null;
+    tv.izgara.classList.remove('buyutuldu');
+  }
+  /** Tuvali gösterir (trmGoster tuval kipinde buraya gelir): kutular yerinde güncellenir, akış bağlanır, istenirse kutu odak alır */
+  async function trmTvGoster(id, { odak = true } = {}) {
+    trmBosCiz();
+    if (!trmGorunur()) { trmTvAkisKapat(); return; }
+    try { await trmXtermYukle(); TRM.yukHata = null; } catch (e) { TRM.yukHata = e.message; trmBosCiz(); return; }
+    if (TRM.kip !== 'tuval' || !trmGorunur()) return;
+    trmTvCiz();
+    const x = TRM.xt.get(id) || TRM.xt.get(TRM.tv.sira[0]);
+    if (x && (odak || TRM.odakla)) { TRM.odakla = false; x.term.focus(); }
+  }
+  /** Fark uygular: yeni oturuma kutu, kapanana kutu silinir, sıra / başlık / durum yerinde; var olan xterm'lere dokunulmaz */
+  function trmTvCiz() {
+    const tv = TRM.tv;
+    const idler = TRM.liste.map((o) => o.id), var_ = new Set(idler);
+    const sira = [...tv.sira.filter((i) => var_.has(i)), ...idler.filter((i) => !tv.sira.includes(i))];
+    if (sira.join(',') !== tv.sira.join(',')) { tv.sira = sira; yerelYaz(TV_SIRA, JSON.stringify(sira)); }
+    for (const i of [...tv.secili]) if (trmOzet(i)?.durum !== 'calisiyor') tv.secili.delete(i);
+    for (const [i, k] of tv.kutular) if (!var_.has(i)) trmTvKutuSil(i);
+    tv.sira.forEach((i, n) => {
+      const o = trmOzet(i); if (!o) return;
+      const k = tv.kutular.get(i) || trmTvKutu(o);
+      const x = trmXt(o);
+      if (x.kap.parentNode !== k.govde) k.govde.append(x.kap);
+      x.kap.hidden = false;
+      if (!x.acildi) { x.term.open(x.kap); x.acildi = true; trmGpu(x.term); }
+      k.kutu.style.order = String(n);
+    });
+    if (tv.buyuk && !tv.kutular.has(tv.buyuk)) trmTvBuyut(null);
+    trmTvIzgara(); trmTvBasliklar(); trmTvYazDurum(); trmTvNot();
+    trmTvBagla();
+    requestAnimationFrame(trmTvSigdir);
+    if (tv.eski && tv.odak) { const x = TRM.xt.get(tv.odak); if (x && TRM.akis?.id !== x.id) trmBaglan(x); }
+  }
+  function trmTvKutuSil(id) {
+    const tv = TRM.tv, k = tv?.kutular.get(id); if (!k) return;
+    tv.ro.unobserve(k.govde); k.kutu.remove(); tv.kutular.delete(id); tv.secili.delete(id);
+    if (tv.buyuk === id) trmTvBuyut(null);
+    if (tv.odak === id) tv.odak = null;
+  }
+  /** Otomatik ızgara: 1 → tek, 2 → yan yana, 3-4 → 2×2, 5-6 → 3×2, 7-9 → 3×3…; dar alanda sütun azalır (kutu en az ~360 px) */
+  function trmTvIzgara() {
+    const tv = TRM.tv, n = Math.max(1, tv.sira.length);
+    const genislik = tv.izgara.clientWidth || TRM.kok?.clientWidth || 0; // ilk çizimde ızgara henüz ölçülmemiş olabilir
+    const enCokSutun = genislik ? Math.max(1, Math.floor((genislik + 6) / 366)) : 3;
+    const sutun = Math.min(Math.ceil(Math.sqrt(n)), enCokSutun), satir = Math.ceil(n / sutun);
+    const s = `repeat(${sutun}, minmax(0, 1fr))`, r = `repeat(${satir}, minmax(200px, 1fr))`;
+    if (tv.izgara.style.gridTemplateColumns !== s) tv.izgara.style.gridTemplateColumns = s;
+    if (tv.izgara.style.gridTemplateRows !== r) tv.izgara.style.gridTemplateRows = r;
+  }
+  function trmTvKutu(o) {
+    const tv = TRM.tv, id = o.id;
+    const sec = el('input', { type: 'checkbox' });
+    sec.addEventListener('change', () => { if (sec.checked) tv.secili.add(id); else tv.secili.delete(id); trmTvYazDurum(); });
+    const nokta = el('span', { class: 'od-nokta', 'aria-hidden': 'true' }), ad = el('b'), alt = el('span', { class: 'alt' });
+    const buyutB = el('button', { class: 'trm-x', type: 'button', onclick: (e) => { e.stopPropagation(); trmTvBuyut(tv.buyuk === id ? null : id); } }, svg(IK.buyut, 'ikon'));
+    const sekmeB = el('button', { class: 'trm-x', type: 'button', title: 'Sekmelerde aç (bu oturum seçili olur)', 'aria-label': 'Sekmelerde aç', onclick: (e) => { e.stopPropagation(); TRM.etkin = id; yerelYaz('pk-terminal-etkin', id); trmKipDegistir('sekme'); } }, svg(IK.terminal, 'ikon'));
+    const kapatB = el('button', { class: 'trm-x', type: 'button', title: 'Oturumu kapat (çalışıyorsa önce sorulur)', onclick: (e) => { e.stopPropagation(); trmKapat(id); } }, svg(IK.kapat, 'ikon'));
+    const bas = el('div', { class: 'trm-kutu-bas', draggable: 'true', title: 'Sürükleyip bırakarak sırayı değiştir · çift tık: büyüt / küçült' }, sec, nokta, ad, alt, sekmeB, buyutB, kapatB);
+    const govde = el('div', { class: 'trm-kutu-govde' });
+    const kutu = el('section', { class: 'trm-kutu', 'data-id': id }, bas, govde);
+    bas.addEventListener('dblclick', (e) => { if (!e.target.closest('button, input')) trmTvBuyut(tv.buyuk === id ? null : id); });
+    // Başlığa tıklamak da odağı o kutunun terminaline verir (düğme / seçim kutusu hariç)
+    bas.addEventListener('click', (e) => { if (!e.target.closest('button, input')) TRM.xt.get(id)?.term.focus(); });
+    kutu.addEventListener('focusin', () => trmTvOdak(id));
+    // Sürükle-bırak: yalnızca başlıktan; bırakılan kutunun yerine geçer
+    bas.addEventListener('dragstart', (e) => { if (tv.buyuk) { e.preventDefault(); return; } tv.surukle = id; try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', o.ad || id); } catch (_) {} kutu.classList.add('surukle'); });
+    bas.addEventListener('dragend', () => { tv.surukle = null; kutu.classList.remove('surukle'); for (const k of tv.kutular.values()) k.kutu.classList.remove('birak-hedef'); });
+    kutu.addEventListener('dragover', (e) => { if (!tv.surukle || tv.surukle === id) return; e.preventDefault(); try { e.dataTransfer.dropEffect = 'move'; } catch (_) {} kutu.classList.add('birak-hedef'); });
+    kutu.addEventListener('dragleave', (e) => { if (!kutu.contains(e.relatedTarget)) kutu.classList.remove('birak-hedef'); });
+    kutu.addEventListener('drop', (e) => { const kaynak = tv.surukle; if (!kaynak) return; e.preventDefault(); kutu.classList.remove('birak-hedef'); trmTvTasi(kaynak, id); });
+    tv.izgara.append(kutu); tv.ro.observe(govde);
+    const k = { kutu, bas, govde, sec, nokta, ad, alt, buyutB };
+    tv.kutular.set(id, k);
+    return k;
+  }
+  /** Sürükle-bırak: kaynak, hedefin yerine geçer (ileri taşınırsa hedefin arkasına); sıra CSS order ile (DOM taşınmaz) */
+  function trmTvTasi(kaynak, hedef) {
+    const tv = TRM.tv, s = tv.sira.filter((i) => i !== kaynak);
+    const ileri = tv.sira.indexOf(kaynak) < tv.sira.indexOf(hedef), j = s.indexOf(hedef);
+    if (j < 0) return;
+    s.splice(ileri ? j + 1 : j, 0, kaynak);
+    tv.sira = s; yerelYaz(TV_SIRA, JSON.stringify(s));
+    s.forEach((i, n) => { const k = tv.kutular.get(i); if (k) k.kutu.style.order = String(n); });
+  }
+  /** Büyüt / küçült (düğme ya da başlığa çift tık; Esc terminalin): kutu tuvalin tamamını kaplar, diğerleri yerinde akmaya devam eder */
+  function trmTvBuyut(id) {
+    const tv = TRM.tv; if (!tv) return;
+    if (id && !tv.buyuk) tv.kaydirma = tv.izgara.scrollTop;
+    tv.buyuk = id && tv.kutular.has(id) ? id : null;
+    tv.izgara.classList.toggle('buyutuldu', !!tv.buyuk);
+    if (tv.buyuk) tv.izgara.scrollTop = 0; else tv.izgara.scrollTop = tv.kaydirma;
+    for (const [i, k] of tv.kutular) k.kutu.classList.toggle('buyuk', i === tv.buyuk);
+    trmTvBasliklar();
+    if (tv.buyuk) TRM.xt.get(tv.buyuk)?.term.focus();
+  }
+  function trmTvOdak(id) {
+    const tv = TRM.tv; if (!tv || tv.odak === id) return;
+    tv.odak = id;
+    for (const [i, k] of tv.kutular) k.kutu.classList.toggle('odak', i === id);
+    if (TRM.etkin !== id) { TRM.etkin = id; yerelYaz('pk-terminal-etkin', id); } // sekmelere dönünce bu oturum açık gelir
+    // Eski sunucu (çoklu akış yok): yalnızca odaktaki kutu tek akışla canlı
+    if (tv.eski) { const x = TRM.xt.get(id); if (x && TRM.akis?.id !== id) trmBaglan(x); }
+  }
+  /** Kutu başlıkları ve durum çerçevesi: ad (proje · araç), seçim, büyüt düğmesi; durum üst şeritteki Claude oturum durumundan */
+  function trmTvBasliklar() {
+    const tv = TRM.tv; if (!tv) return;
+    for (const [i, k] of tv.kutular) {
+      const o = trmOzet(i); if (!o) continue;
+      const od = OD.liste.find((d) => !d.uzak && d.terminalId === i) || null;
+      const proje = od ? odAd(od) : String(o.dizin || '').split(/[\\/]/).filter(Boolean).pop() || '';
+      const calisiyor = o.durum === 'calisiyor';
+      k.ad.textContent = o.ad;
+      k.alt.textContent = [proje !== o.ad ? proje : null, o.komutAd, od ? odEtiket(od) : !calisiyor ? (o.cikisKodu ? `bitti · çıkış kodu ${o.cikisKodu}` : 'bitti') : null].filter(Boolean).join(' · ');
+      if (od) k.kutu.setAttribute('data-durum', od.durum); else k.kutu.removeAttribute('data-durum');
+      k.nokta.title = od ? odEtiket(od) : calisiyor ? 'Durum bilgisi yok (kabuk ya da kancasız oturum)' : 'Süreç bitti';
+      k.kutu.classList.toggle('bitti', !calisiyor);
+      k.kutu.setAttribute('aria-label', `${o.ad} · ${o.komutAd}${od ? ' · ' + odEtiket(od) : ''}`);
+      k.bas.title = `${o.ad} · ${o.komutAd} · ${o.dizin}${od ? '\n' + odEtiket(od) : ''}\nSürükleyip bırakarak sırayı değiştir · çift tık: büyüt / küçült`;
+      k.sec.checked = tv.secili.has(i); k.sec.disabled = !calisiyor;
+      k.sec.title = calisiyor ? 'Seçililere yaz: üstteki mesaj bu oturuma da gönderilir' : 'Süreç bitti; mesaj gönderilemez';
+      k.sec.setAttribute('aria-label', `${o.ad} oturumunu seç`);
+      const b = tv.buyuk === i;
+      k.buyutB.replaceChildren(svg(b ? IK.kucult : IK.buyut, 'ikon'));
+      k.buyutB.title = b ? 'Küçült: ızgaraya döndür (çift tık da olur)' : 'Büyüt: tuvalin tamamını kaplasın (çift tık da olur)';
+      k.buyutB.setAttribute('aria-label', b ? 'Küçült' : 'Büyüt');
+    }
+  }
+  /** Seçililere yaz çubuğu: seçili yoksa / mesaj boşsa Gönder kapalı ve nedeni yazar */
+  function trmTvYazDurum() {
+    const tv = TRM.tv; if (!tv) return;
+    const n = [...tv.secili].filter((i) => trmOzet(i)?.durum === 'calisiyor').length, metin = tv.girdi.value.trim();
+    tv.bilgi.textContent = tv.gonderiyor ? 'Gönderiliyor…' : n ? `${n} oturum seçili` : 'Seçili oturum yok';
+    tv.gonder.disabled = tv.gonderiyor || !n || !metin;
+    tv.gonder.title = tv.gonderiyor ? 'Gönderiliyor…' : !n ? 'Önce kutu başlıklarındaki seçim kutusuyla (ya da "Tümünü seç") oturum seçin' : !metin ? 'Gönderilecek mesajı yazın' : `Mesaj ${n} oturuma gider (önce metin, ~1 sn sonra Enter)`;
+  }
+  /**
+   * Seçili oturumlara aynı mesaj. Claude Code TUI'sinde metin ve Enter ayrı yazımlarla gider (tek parçada Enter yapıştırmanın
+   * içinde kalır): önce metin, 900 ms sonra "\r" — lib/geri-yukle.mjs'deki devam mesajıyla aynı yol. Hepsine aynı anda.
+   */
+  async function trmTvGonder() {
+    const tv = TRM.tv; if (!tv || tv.gonderiyor) return;
+    const metin = tv.girdi.value.replace(/[\r\n]+/g, ' ');
+    const idler = tv.sira.filter((i) => tv.secili.has(i) && trmOzet(i)?.durum === 'calisiyor');
+    if (!metin.trim() || !idler.length) { trmTvYazDurum(); return; }
+    tv.gonderiyor = true; trmTvYazDurum();
+    const sonuc = await Promise.allSettled(idler.map(async (id) => {
+      await api('/api/terminal/yaz', { id, veri: metin });
+      await new Promise((z) => setTimeout(z, 900));
+      await api('/api/terminal/yaz', { id, veri: '\r' });
+    }));
+    tv.gonderiyor = false;
+    const hatalar = sonuc.map((r, n) => (r.status === 'rejected' ? `${trmOzet(idler[n])?.ad || idler[n]}: ${r.reason?.message || r.reason}` : null)).filter(Boolean);
+    const giden = idler.length - hatalar.length;
+    if (!hatalar.length) { tv.girdi.value = ''; bildir(`Mesaj ${giden} oturuma gönderildi`, 4000, 'tamam'); }
+    else bildir(`${giden ? `Mesaj ${giden} oturuma gönderildi; ` : ''}${hatalar.length} oturuma gönderilemedi — ${hatalar.join(' · ')}`, 12000, giden ? 'uyari' : 'hata');
+    trmTvYazDurum();
+  }
+  function trmTvAkisKapat() {
+    const tv = TRM.tv; if (!tv) return;
+    clearTimeout(tv.esZ); tv.esZ = null;
+    try { tv.es?.close(); } catch (_) {}
+    tv.es = null; tv.esAnahtar = '';
+  }
+  /**
+   * Tuvaldeki bütün oturumların çıktısı tek SSE'de. Bağlantı kümesi değişince (oturum açıldı / kapandı / bitti) güncel konumlarla
+   * yeniden açılır (kaçırılan yok, tekrar yok: konumu geride kalan parça kırpılır). Koparsa tarayıcının kendi yeniden bağlanması
+   * kullanılmaz (sorgudaki eski konumlarla baştan yollatırdı): kapatılır, bekleyip güncel konumlarla açılır.
+   */
+  function trmTvBagla() {
+    const tv = TRM.tv; if (!tv) return;
+    if (TRM.kip !== 'tuval' || !trmGorunur() || tv.eski) { trmTvAkisKapat(); return; }
+    const xs = tv.sira.map((i) => TRM.xt.get(i)).filter((x) => x && !x.bittiGeldi);
+    const anahtar = xs.map((x) => x.id).join(',');
+    if (tv.es && tv.esAnahtar === anahtar) return;
+    if (tv.esZ && !tv.es && tv.esAnahtar === anahtar) return; // yeniden deneme zaten planlı
+    trmTvAkisKapat();
+    if (!xs.length) return;
+    const es = new EventSource(`/api/terminal/akis-coklu?id=${xs.map((x) => encodeURIComponent(x.id)).join(',')}&konum=${xs.map((x) => x.konum).join(',')}`);
+    tv.es = es; tv.esAnahtar = anahtar;
+    const coz = (e) => { try { return JSON.parse(e.data); } catch (_) { return null; } };
+    const xAl = (j) => (j && typeof j.id === 'string' && tv.es === es ? TRM.xt.get(j.id) : null);
+    es.addEventListener('bas', (e) => {
+      const j = coz(e), x = xAl(j); if (!x) return;
+      tv.hataSay = 0;
+      if (j.kirpildi) { x.term.reset(); if (j.ozet?.durum === 'calisiyor') setTimeout(() => trmYenidenCizdir(x), 400); }
+      x.konum = j.konum;
+      trmOzetYaz(j.ozet);
+    });
+    es.addEventListener('veri', (e) => {
+      const j = coz(e), x = xAl(j); if (!x || typeof j.v !== 'string' || !Number.isFinite(j.k)) return;
+      if (j.k <= x.konum) return; // zaten yazıldı (akış devri)
+      const bas = j.k - j.v.length;
+      x.term.write(bas < x.konum ? j.v.slice(x.konum - bas) : j.v);
+      x.konum = j.k;
+    });
+    es.addEventListener('bitti', (e) => { const j = coz(e), x = xAl(j); if (x) trmBitti(x, j.ozet); });
+    es.addEventListener('yok', () => { if (tv.es !== es) return; const sik = Date.now() - (TRM.yokSon || 0) < 3000; TRM.yokSon = Date.now(); if (sik) setTimeout(trmListeTazele, 2000); else trmListeTazele(); });
+    es.onerror = () => {
+      if (tv.es !== es) return;
+      es.close(); tv.es = null;
+      tv.hataSay = Math.min(tv.hataSay + 1, 10);
+      // Çalışan sunucu bu sürümden eskiyse uç yok (404): kutular canlı akmaz; bilgi verilir, odaktaki kutu tek akışla canlı kalır
+      fetch('/api/terminal/akis-coklu', { cache: 'no-store' }).then((r) => { if (r.status === 404) { tv.eski = true; trmTvNot(); if (tv.odak) { const x = TRM.xt.get(tv.odak); if (x) trmBaglan(x); } } }).catch(() => {})
+        .finally(() => { if (!tv.eski && !tv.es) { clearTimeout(tv.esZ); tv.esZ = setTimeout(() => { tv.esZ = null; tv.esAnahtar = ''; trmTvBagla(); }, Math.min(10_000, 800 * tv.hataSay)); } });
+    };
+  }
+  function trmTvNot() {
+    const tv = TRM.tv; if (!tv) return;
+    if (!tv.eski) { tv.not.hidden = true; tv.not.replaceChildren(); return; }
+    tv.not.replaceChildren(bilgiKutu(IK.uyari, 'uyari', p('Tuval için Proje Kontrol\'ün yeniden başlatılması gerekiyor (çalışan sunucu bu sürümden eski: çoklu akış yok). Şimdilik yalnızca odaktaki kutu canlı akar; yazmak hepsinde çalışır.'),
+      el('div', { class: 'trm-hizli' }, el('button', { class: 'btn kucuk', type: 'button', onclick: () => trmKipDegistir('sekme') }, 'Sekmelere dön'), el('button', { class: 'btn kucuk hayalet', type: 'button', onclick: () => { tv.not.hidden = true; } }, 'Gizle'))));
+    tv.not.hidden = false;
   }
   GORUNUM.terminal = () => {
     const v = gorunum('Terminal', 'Claude Code, Codex, Antigravity ya da kabuk · oturumlar pencere kapansa da uygulamada çalışır, tekrar açınca kaldığı yerden sürer');
