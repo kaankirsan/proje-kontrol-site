@@ -1739,7 +1739,7 @@ body.pencere-kip main { padding: 16px; }
     // Yeni kabuk etkinleşince sayfa güvenli olunca kendiliğinden yenilenir (arayüzün otomatik yenilemesi: yazılan metin, açık
     // pencere, kaydedilmemiş değişiklik beklenir; adres korunur). Sayfa zaten yeni kabuksa (ağdan yüklendi) yenilenmez; ilk
     // kurulumda da. Yeni servis çalışanı kendi sürümünü söyler (sw.js "kabuk-surumu"); yanıt gelmezse yeni sayılır.
-    const KABUK = 'mxjn5ui8';
+    const KABUK = 'mxo9uieh';
     const vardi = !!navigator.serviceWorker.controller;
     const yeniKabuk = (v) => {
       if (!v || v === KABUK) return;
@@ -2474,7 +2474,7 @@ body.pencere-kip main { padding: 16px; }
   let yerlesimIlk = yerlesimImza(yerel); // katalog yerinde yenilenince (yerleşim yeniden uygulandı) güncellenir
   const TUM = [], TUM_ID = new Map();
   // İş kategorileri (makine kartı, uzaktan erişim): DoKa Mühendislik'teki işler ve DoKa dışındaki yeni işler (lib/ortak.mjs IS_KATEGORILERI)
-  const IS_KAT = new Set(['DoKa Mühendislik', 'İş', 'Bitmap Entegrasyon']);
+  const IS_KAT = new Set(['DoKa Mühendislik', 'İş', 'Bitmap Entegrasyon', 'OEDAŞ']);
   const slug = (s) => aranir(s).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'x';
   /** Katalog (K) → ekran için hazırlık: cihaz adları, kullanıcı yerleşimi, kimlikler, TUM / TUM_ID dizini. Sayfa açılırken ve
    *  katalog değişince (katalogYerindeYenile: sayfa yenilenmeden yeni katalog) çalışır; TUM / TUM_ID / IS_KAT aynı nesneler kalır. */
@@ -2485,7 +2485,7 @@ body.pencere-kip main { padding: 16px; }
   for (const m of [...K.medya, ...K.haric, ...K.incelenecek, ...K.kasa]) for (const a of ['ad', 'yol', 'not', 'neden', 'adet']) if (m[a]) m[a] = mutlak(m[a]);
   if (yerlesimUygula && !K.yerlesim?.uygulandi) Object.assign(K, yerlesimUygula(K, yerel));
   TUM.length = 0; TUM_ID.clear();
-  IS_KAT.clear(); for (const a of ['DoKa Mühendislik', 'İş', 'Bitmap Entegrasyon']) IS_KAT.add(a); // iş olmaktan çıkan sekme kalmasın
+  IS_KAT.clear(); for (const a of ['DoKa Mühendislik', 'İş', 'Bitmap Entegrasyon', 'OEDAŞ']) IS_KAT.add(a); // iş olmaktan çıkan sekme kalmasın
   for (const k of K.kategoriler) if (k.is) IS_KAT.add(k.ad);
   for (const kat of K.kategoriler) {
     kat.slug = slug(kat.ad);
@@ -3129,7 +3129,9 @@ body.pencere-kip main { padding: 16px; }
   // ================= OTURUM DURUMU (üst şerit) =================
   // Claude Code kancalarından kesin durum (sunucu: lib/oturum-durum.mjs, /api/oturum-durum, canlı "oturum-durum"). Her açık oturum
   // bir çip; dikkat isteyenler önde. Tıklayınca durum penceresi (soru ve seçenekleri, izin, hata, son mesaj) ve "Terminali aç".
-  const OD = { liste: [], gorulen: new Set(), son: 0 };
+  const OD = { liste: [], gorulen: new Set(), son: 0, bekleyen: null };
+  // Pencere bildirimden açıldı (pk bildirim ac → #oturum/<kimlik>): adres Pano'ya döner, oturum liste gelince açılır (odYenile)
+  { const m = /^#oturum\/([0-9a-f-]{36})$/.exec(location.hash); if (m) { OD.bekleyen = m[1]; try { history.replaceState(null, '', '#pano'); } catch (_) {} } }
   try { OD.gorulen = new Set(JSON.parse(localStorage.getItem('pk-od-gorulen') || '[]')); } catch (_) {}
   const OD_ETIKET = { soru: 'Soru soruyor', izin: 'İzin istiyor', hata: 'Hata', calisiyor: 'Çalışıyor', bekliyor: 'Sıra sende', bosta: 'Boşta' };
   const OD_EN_COK = 6;
@@ -3167,7 +3169,8 @@ body.pencere-kip main { padding: 16px; }
     if (!l.length) cipler.push(el('span', { class: 'od-bos', text: 'Açık Claude oturumu yok' }));
     const ses = odSesAcik();
     cipler.push(el('button', { class: 'od-cip od-ses', type: 'button', 'data-kapali': ses ? null : '1', title: ses ? 'Sesli uyarı açık (kapatmak için tıkla)' : 'Sesli uyarı kapalı (açmak için tıkla)', 'aria-label': ses ? 'Sesli uyarıyı kapat' : 'Sesli uyarıyı aç', onclick: () => { try { localStorage.setItem('pk-od-ses', ses ? '0' : '1'); } catch (_) {} if (!ses) odSes('bekliyor'); odCiz(); } }, svg(IK.zil)));
-    if ('Notification' in window && Notification.permission === 'default') cipler.push(el('button', { class: 'od-cip od-fazla', type: 'button', title: MOBIL ? 'Soru, izin ve hata durumlarında telefon bildirimi' : 'Soru, izin, hata ve sıra sende durumlarında Windows bildirimi', onclick: () => Notification.requestPermission().then(odCiz).catch(() => {}) }, el('b', { text: 'Bildirimleri aç' })));
+    // Bilgisayarda izin gerekmez (Windows bildirimini sunucu gösterir); yalnızca telefonda
+    if (!MASA && 'Notification' in window && Notification.permission === 'default') cipler.push(el('button', { class: 'od-cip od-fazla', type: 'button', title: 'Soru, izin ve hata durumlarında telefon bildirimi', onclick: () => Notification.requestPermission().then(odCiz).catch(() => {}) }, el('b', { text: 'Bildirimleri aç' })));
     // Telefon: üst satır kalan kullanımlar (bilgisayardaki üst çubuk hapları telefonda gizli), alt satır oturumlar; her satır kendi içinde kayar
     if (MOBIL) { s.classList.add('iki-satir'); s.replaceChildren(...[kotalar.length ? el('div', { class: 'od-satir', 'aria-label': 'Kalan kullanımlar' }, ...kotalar) : null, el('div', { class: 'od-satir', 'aria-label': 'Claude oturumları' }, ...cipler)].filter(Boolean)); }
     else s.replaceChildren(...cipler);
@@ -3217,6 +3220,24 @@ body.pencere-kip main { padding: 16px; }
     }
     if (!MASA) return;
     try { const r = await api('/api/oturum-durum'); OD.liste = Array.isArray(r.liste) ? r.liste : []; OD.son = Date.now(); odCiz(); odBildirimTemizle(); } catch (_) { /* eski sunucu: şerit gizli kalır */ }
+    if (OD.bekleyen) { const id = OD.bekleyen; OD.bekleyen = null; odGoster(id, { tazelendi: true }); }
+  }
+  /**
+   * Bildirime tıklanan oturum (projekontrol://oturum/<kimlik> → sunucunun "goster" olayı ya da #oturum/<kimlik> ile açılan pencere):
+   * uygulama içi terminaldeyse o sekme, diğer bilgisayarın uygulama içi terminalindeyse köprüden canlı görünümü, değilse durum penceresi.
+   * Liste henüz gelmediyse (pencere yeni açıldı) liste gelince.
+   */
+  function odGoster(id, { tazelendi = false } = {}) {
+    if (!MASA || !/^[0-9a-f-]{36}$/.test(id || '')) return;
+    try { window.focus(); } catch (_) {}
+    const o = OD.liste.find((x) => x.id === id);
+    if (!o) { if (!tazelendi) { OD.bekleyen = id; odYenile(); } else bildir('Bu oturum artık açık değil.', 5000); return; }
+    if (o.terminalId && !o.uzak) { location.hash = '#terminal/' + o.terminalId; return; }
+    if (o.uzak && o.uzakTerminalId) {
+      const ad = o.cihazAdTam || o.cihazAd || 'Diğer bilgisayar';
+      return kopruTerminalPencere(o.cihaz, ad, { id: o.uzakTerminalId, ad: o.baslik, komut: 'claude', komutAd: OT_ARAC.claude || 'claude', dizin: o.cwd || '' });
+    }
+    odAc(o);
   }
   function odListeAc() {
     const d = otPencere('Claude oturumları', el('header', {}, el('div', { class: 'bas-metin' }, el('h3', { text: `Claude oturumları (${OD.liste.length})` })), el('button', { class: 'btn kucuk', type: 'button', onclick: () => d.close() }, 'Kapat')),
@@ -3308,6 +3329,9 @@ body.pencere-kip main { padding: 16px; }
     if (!odLider || !j || !j.id) return;
     if (document.hasFocus() && j.terminalId && location.hash === '#terminal/' + j.terminalId) return; // zaten o terminale bakıyor
     odSes(j.durum);
+    // Bilgisayarda Windows bildirimini sunucu gösterir: tıklanınca projekontrol://oturum/<kimlik> bu pencereyi o oturuma getirir. Sayfanın
+    // kendi bildirimi (Notification) tıklanınca Chrome'un varsayılan profiline gidip boş pencere açıyordu (bu pencere ayrı profilde).
+    if (MASA) { if (j.beri != null) api('/api/oturum-bildirim', { id: j.id, durum: j.durum, beri: j.beri }).catch(() => {}); return; }
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
     try {
       odBildirimler.get(j.id)?.close();
@@ -3559,7 +3583,7 @@ body.pencere-kip main { padding: 16px; }
       kaynak.addEventListener('bildirim', (e) => { try { const j = JSON.parse(e.data); if (j?.metin) bildirTekil(String(j.metin), Number(j.sure) || 8000, ['hata', 'uyari', 'tamam'].includes(j.ton) ? j.ton : ''); } catch (_) {} }); // sunucudan (otomatik güncelleme)
       kaynak.addEventListener('degisti', (e) => { try { isle(JSON.parse(e.data).alanlar || []); } catch (_) {} });
       kaynak.addEventListener('oturum-uyari', (e) => { try { odUyari(JSON.parse(e.data)); } catch (_) {} });
-      kaynak.addEventListener('goster', (e) => { try { const j = JSON.parse(e.data); if (/^[0-9a-f]{8,64}$/.test(j.terminal || '')) { location.hash = '#terminal/' + j.terminal; try { window.focus(); } catch (_) {} } } catch (_) {} }); // === Faz 2 · Köprü === sağ tık: o terminal sekmesine geç
+      kaynak.addEventListener('goster', (e) => { try { const j = JSON.parse(e.data); if (/^[0-9a-f]{8,64}$/.test(j.terminal || '')) { location.hash = '#terminal/' + j.terminal; try { window.focus(); } catch (_) {} } else if (/^[0-9a-f-]{36}$/.test(j.oturum || '')) odGoster(j.oturum); } catch (_) {} }); // === Faz 2 · Köprü === sağ tık: o terminal sekmesine geç; bildirim tıklandı: o oturum
       // Kısa kopmalar (tarayıcı 5 sn'de kendi bağlanır) bant göstermez; 4 sn içinde dönmezse yoklama başlar.
       // 401'de EventSource kapanır ve kendisi denemez: yoklama yeni bağlantıyı açar.
       kaynak.onerror = () => { sseAcik = false; if (!kopukZ) kopukZ = setTimeout(() => { kopukZ = null; if (!sseAcik) yokla(); }, 4000); };
